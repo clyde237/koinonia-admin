@@ -5,7 +5,7 @@ import {
   type SetStateAction,
 } from 'react'
 import type { AdminUser } from '../lib/auth'
-import type { Breakfast, WorkspaceData } from './model'
+import type { Breakfast, R2StorageStatus, WorkspaceData } from './model'
 export type WorkspaceContextValue = {
   data: WorkspaceData
   setData: Dispatch<SetStateAction<WorkspaceData>>
@@ -14,7 +14,10 @@ export type WorkspaceContextValue = {
   breakfasts: Breakfast[]
   catalogueLoading: boolean
   catalogueError: string
+  r2Status: R2StorageStatus | null
   reloadCatalogue: () => void
+  upsertCatalogueItem: (item: Breakfast) => void
+  removeCatalogueItem: (id: string) => void
   toast: (message: string) => void
   log: (action: string, subject: string) => void
   storageError: boolean

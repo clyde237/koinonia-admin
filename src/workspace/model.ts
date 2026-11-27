@@ -15,7 +15,24 @@ export type Breakfast = {
   source: 'local' | 'example' | 'catalogue'
   videoUrl?: string
   pdfUrl?: string
+  thumbnailImage?: string
   coverImage?: string
+  prayer?: string
+  scriptureText?: string
+  hasVideo?: boolean
+  hasAudio?: boolean
+  hasPdf?: boolean
+  videoSizeBytes?: number
+  videoOriginalBytes?: number
+  storage?: 'r2' | 'local'
+}
+export type R2StorageStatus = {
+  configured: boolean
+  bucket?: string
+  totalBytes: number
+  objectCount: number
+  quotaBytes: number
+  publicUrl?: string
 }
 export type Member = {
   id: string

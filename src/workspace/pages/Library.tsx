@@ -1,179 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import { BookOpen, FileText, Image, Plus, Video } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BookOpen } from 'lucide-react'
 import { useWorkspace } from '../context'
-import { dayISO, formatDate, type Media } from '../model'
+import { MediaLibraryBrowser } from '../MediaLibraryBrowser'
 import {
   Badge,
-  Button,
-  EmptyState,
   LocalNote,
-  Modal,
   PageHeading,
   Panel,
-  SearchField,
 } from '../ui'
 
 export function MediaLibrary() {
-  const { data, setData, toast, log } = useWorkspace()
-  const [search, setSearch] = useState(''),
-    [filter, setFilter] = useState('Tous les fichiers'),
-    [selected, setSelected] = useState<Media | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const rows = data.media.filter(
-    (m) =>
-      m.name.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === 'Tous les fichiers' || m.type === filter),
-  )
-  function selectFiles(files: FileList | null) {
-    if (!files) return
-    const items = [...files]
-      .filter((f) => /^(image\/|video\/|application\/pdf)/.test(f.type))
-      .map((f): Media => ({
-        id: crypto.randomUUID(),
-        name: f.name,
-        type: f.type.startsWith('image')
-          ? 'Image'
-          : f.type.startsWith('video')
-            ? 'Vidéo'
-            : 'PDF',
-        size: (f.size / 1024 / 1024).toFixed(1) + ' Mo',
-        date: dayISO(),
-      }))
-    setData((d) => ({ ...d, media: [...items, ...d.media] }))
-    if (items.length) {
-      toast(
-        `${items.length} fichier(s) référencé(s) localement, sans transfert.`,
-      )
-      log('Fichiers référencés', `${items.length} pièce(s)`)
-    } else toast('Choisissez des images, vidéos ou fichiers PDF.')
-    if (input.current) input.current.value = ''
-  }
   return (
     <>
-      <PageHeading
-        title="Médiathèque"
-        description="Les ressources qui donnent vie à vos contenus."
-      >
-        <input
-          ref={input}
-          type="file"
-          accept="image/*,video/*,application/pdf"
-          multiple
-          hidden
-          onChange={(e) => selectFiles(e.target.files)}
-        />
-        <Button icon={Plus} onClick={() => input.current?.click()}>
-          Sélectionner des fichiers
-        </Button>
-      </PageHeading>
-      <div className="ws-list-toolbar">
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Rechercher un fichier…"
-        />
-        <select
-          className="ws-select"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          aria-label="Type de fichier"
-        >
-          <option>Tous les fichiers</option>
-          <option>Image</option>
-          <option>Vidéo</option>
-          <option>PDF</option>
-        </select>
-      </div>
-      <div className="ws-media-grid">
-        {rows.map((m) => (
-          <button
-            className="ws-media-card"
-            key={m.id}
-            onClick={() => setSelected(m)}
-          >
-            <div>
-              {m.url ? (
-                <img src={m.url} alt="" />
-              ) : m.type === 'Image' ? (
-                <Image size={38} />
-              ) : m.type === 'Vidéo' ? (
-                <Video size={38} />
-              ) : (
-                <FileText size={38} />
-              )}
-              <span>{m.type}</span>
-            </div>
-            <strong>{m.name}</strong>
-            <small>
-              {m.size} · {formatDate(m.date)}
-            </small>
-          </button>
-        ))}
-      </div>
-      {!rows.length && (
-        <Panel>
-          <EmptyState
-            title="Des ressources à rassembler"
-            description="Sélectionnez vos images, vidéos et PDF pour préparer leur organisation."
-          />
-        </Panel>
-      )}
-      <LocalNote>
-        La sélection référence les fichiers sur cet appareil. Leur transfert et
-        leur stockage centralisé restent à raccorder.
-      </LocalNote>
-      <Modal
-        open={!!selected}
-        onClose={() => setSelected(null)}
-        title="Détails du fichier"
-      >
-        {selected && (
-          <div className="ws-form">
-            {selected.url && (
-              <img
-                className="ws-media-detail"
-                src={selected.url}
-                alt={selected.name}
-              />
-            )}
-            <h3>{selected.name}</h3>
-            <Badge status={selected.type} />
-            <dl className="ws-detail-list">
-              <div>
-                <dt>Type</dt>
-                <dd>{selected.type}</dd>
-              </div>
-              <div>
-                <dt>Taille / usage</dt>
-                <dd>{selected.size}</dd>
-              </div>
-              <div>
-                <dt>Date</dt>
-                <dd>{formatDate(selected.date, true)}</dd>
-              </div>
-            </dl>
-            <LocalNote />
-            <div className="ws-modal-actions">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setData((d) => ({
-                    ...d,
-                    media: d.media.filter((m) => m.id !== selected.id),
-                  }))
-                  setSelected(null)
-                  toast(
-                    'La référence locale a été retirée. Le fichier original est conservé.',
-                  )
-                }}
-              >
-                Retirer la référence locale
-              </Button>
-              <Button onClick={() => setSelected(null)}>Fermer</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <PageHeading title="Médiathèque" description="Consultez et importez les images, vidéos, documents PDF et audios stockés sur Cloudflare R2." />
+      <MediaLibraryBrowser />
     </>
   )
 }

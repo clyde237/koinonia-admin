@@ -1,3 +1,4 @@
+import { MediaImage } from '../MediaLibraryBrowser'
 import { downloadText } from '../downloads'
 import { useState } from 'react'
 import {
@@ -6,13 +7,21 @@ import {
   BookOpen,
   ChevronRight,
   Copy,
+  HardDrive,
   LayoutGrid,
   List,
   Plus,
+  Trash2,
   Video,
 } from 'lucide-react'
+import {
+  deleteAdminBreakfast,
+  formatFileSize,
+  formatToApi,
+  saveAdminBreakfast,
+} from '../../lib/breakfasts-client'
 import { useWorkspace } from '../context'
-import { exportCsv, formatDate, type PublicationStatus } from '../model'
+import { exportCsv, formatDate, type Breakfast, type PublicationStatus } from '../model'
 import {
   Badge,
   Button,
@@ -24,11 +33,22 @@ import {
 } from '../ui'
 
 export function Breakfasts() {
-  const { breakfasts, setData, toast, log, catalogueLoading } = useWorkspace()
+  const {
+    breakfasts,
+    setData,
+    toast,
+    log,
+    catalogueLoading,
+    preview,
+    r2Status,
+    upsertCatalogueItem,
+    removeCatalogueItem,
+  } = useWorkspace()
   const [search, setSearch] = useState(''),
     [status, setStatus] = useState('Tous les Breakfasts'),
     [grid, setGrid] = useState(false),
-    [archiveId, setArchiveId] = useState('')
+    [deleteTarget, setDeleteTarget] = useState<Breakfast | null>(null),
+    [busyId, setBusyId] = useState('')
   const [page, setPage] = useState(1)
   const filtered = breakfasts.filter(
     (b) =>
@@ -39,39 +59,123 @@ export function Breakfasts() {
       (status === 'Tous les Breakfasts' || b.status === status),
   )
   const items = filtered.slice((page - 1) * 8, page * 8)
-  function duplicate(id: string) {
-    const item = breakfasts.find((b) => b.id === id)
-    if (!item) return
-    setData((d) => ({
-      ...d,
-      breakfasts: [
-        {
-          ...item,
-          id: crypto.randomUUID(),
-          title: item.title + ' · copie',
-          status: 'Brouillon',
-          source: 'local',
-        },
-        ...d.breakfasts,
-      ],
-    }))
-    log('Brouillon créé', item.title)
-    toast('Une copie a été ajoutée aux brouillons locaux.')
+
+  async function duplicate(item: Breakfast) {
+    if (preview) {
+      setData((d) => ({
+        ...d,
+        breakfasts: [
+          {
+            ...item,
+            id: crypto.randomUUID(),
+            title: item.title + ' · copie',
+            status: 'Brouillon',
+            source: 'local',
+          },
+          ...d.breakfasts,
+        ],
+      }))
+      log('Brouillon créé', item.title)
+      toast('Une copie a été ajoutée aux brouillons locaux.')
+      return
+    }
+
+    setBusyId(item.id)
+    try {
+      const { item: created } = await saveAdminBreakfast(undefined, true, {
+        title: `${item.title} · copie`,
+        summary: item.summary,
+        text: item.text,
+        prayer: item.prayer,
+        author: item.author,
+        scriptureRef: item.reference,
+        scriptureText: item.scriptureText,
+        tags: item.tags,
+        format: formatToApi(item.format),
+        status: 'draft',
+        publishedOn: item.date || null,
+        publishTime: item.time || '06:00',
+      })
+      upsertCatalogueItem(created)
+      log('Brouillon dupliqué', created.title)
+      toast('Une copie brouillon a été créée dans Neon.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Duplication impossible.')
+    } finally {
+      setBusyId('')
+    }
   }
-  function archive() {
-    const item = breakfasts.find((b) => b.id === archiveId)
-    setData((d) => ({
-      ...d,
-      breakfasts: d.breakfasts.map((b) =>
-        b.id === archiveId
-          ? { ...b, status: 'Archivé' as PublicationStatus }
-          : b,
-      ),
-    }))
-    log('Brouillon archivé', item?.title ?? 'Breakfast')
-    setArchiveId('')
-    toast('Le brouillon a été archivé sur cet appareil.')
+
+  async function archive(item: Breakfast) {
+    if (preview) {
+      setData((d) => ({
+        ...d,
+        breakfasts: d.breakfasts.map((b) =>
+          b.id === item.id
+            ? { ...b, status: 'Archivé' as PublicationStatus }
+            : b,
+        ),
+      }))
+      log('Brouillon archivé', item.title)
+      toast('Le brouillon a été archivé en aperçu.')
+      return
+    }
+
+    setBusyId(item.id)
+    try {
+      const { item: updated } = await saveAdminBreakfast(item.id, false, {
+        title: item.title,
+        summary: item.summary,
+        text: item.text,
+        prayer: item.prayer,
+        author: item.author,
+        scriptureRef: item.reference,
+        scriptureText: item.scriptureText,
+        tags: item.tags,
+        format: formatToApi(item.format),
+        status: 'archived',
+        publishedOn: item.date || null,
+        publishTime: item.time || '06:00',
+      })
+      upsertCatalogueItem(updated)
+      log('Breakfast archivé', item.title)
+      toast('Le Breakfast a été archivé dans Neon.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Archivage impossible.')
+    } finally {
+      setBusyId('')
+    }
   }
+
+  async function confirmRemove() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    if (preview) {
+      setData((d) => ({
+        ...d,
+        breakfasts: d.breakfasts.filter((b) => b.id !== target.id),
+      }))
+      log('Breakfast supprimé (aperçu)', target.title)
+      setDeleteTarget(null)
+      toast('Le Breakfast a été supprimé de l’aperçu.')
+      return
+    }
+
+    setBusyId(target.id)
+    try {
+      await deleteAdminBreakfast(target.id)
+      removeCatalogueItem(target.id)
+      log('Breakfast supprimé', target.title)
+      setDeleteTarget(null)
+      toast('Le Breakfast a été supprimé. Ses fichiers restent dans la médiathèque.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Suppression impossible.')
+      setDeleteTarget(null)
+    } finally {
+      setBusyId('')
+    }
+  }
+
   return (
     <>
       <PageHeading
@@ -98,6 +202,24 @@ export function Breakfasts() {
           Nouveau Breakfast
         </WLink>
       </PageHeading>
+
+      {!preview && r2Status && (
+        <div
+          className="ws-field-hint"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 14,
+          }}
+        >
+          <HardDrive size={15} />
+          {r2Status.configured
+            ? `Cloudflare R2 (${r2Status.bucket}) : ${formatFileSize(r2Status.totalBytes)} utilisés sur 10 Go (${r2Status.objectCount} fichier(s))`
+            : 'Cloudflare R2 indisponible. Configurez le stockage pour importer des médias.'}
+        </div>
+      )}
+
       <div
         className="ws-tabs"
         role="tablist"
@@ -167,7 +289,7 @@ export function Breakfasts() {
             description={
               search
                 ? 'Essayez un autre mot ou un autre statut.'
-                : 'Créez votre premier brouillon et préparez sa version à lire et à regarder.'
+                : 'Créez votre premier Breakfast (texte ou vidéo) et publiez-le directement dans l’application.'
             }
           >
             <WLink to="/breakfasts/nouveau" className="ws-button primary">
@@ -181,7 +303,7 @@ export function Breakfasts() {
           {items.map((b) => (
             <article className="ws-breakfast-card" key={b.id}>
               <WLink to={'/breakfasts/' + b.id}>
-                <img src={b.image} alt="" />
+                <MediaImage src={b.image} className="ws-breakfast-photo" />
                 <div>
                   <Badge status={b.status} />
                   <h2>{b.title}</h2>
@@ -191,9 +313,12 @@ export function Breakfasts() {
                 </div>
               </WLink>
               <div className="ws-card-footer">
-                <span>{b.format}</span>
+                <span>
+                  {b.format}
+                  {b.videoSizeBytes ? ` · ${formatFileSize(b.videoSizeBytes)}` : ''}
+                </span>
                 <WLink to={'/breakfasts/' + b.id} className="ws-inline-link">
-                  Ouvrir
+                  Modifier
                   <ChevronRight size={15} />
                 </WLink>
               </div>
@@ -219,11 +344,12 @@ export function Breakfasts() {
                 <tr key={b.id}>
                   <td>
                     <WLink className="ws-item-title" to={'/breakfasts/' + b.id}>
-                      <img src={b.image} alt="" />
+                      <MediaImage src={b.image} className="ws-breakfast-photo" />
                       <span>
                         <strong>{b.title}</strong>
                         <small>
                           {b.author} · {b.reference || 'Référence à compléter'}
+                          {b.videoSizeBytes ? ` · ${formatFileSize(b.videoSizeBytes)}` : ''}
                         </small>
                       </span>
                     </WLink>
@@ -253,23 +379,33 @@ export function Breakfasts() {
                     <div className="ws-row-actions">
                       <button
                         className="ws-icon"
+                        disabled={busyId === b.id}
                         aria-label={'Dupliquer ' + b.title}
-                        onClick={() => duplicate(b.id)}
+                        onClick={() => duplicate(b)}
                       >
                         <Copy size={16} />
                       </button>
-                      {b.source !== 'catalogue' && b.status !== 'Archivé' && (
+                      {b.status !== 'Archivé' && (
                         <button
                           className="ws-icon"
+                          disabled={busyId === b.id}
                           aria-label={'Archiver ' + b.title}
-                          onClick={() => setArchiveId(b.id)}
+                          onClick={() => archive(b)}
                         >
                           <Archive size={16} />
                         </button>
                       )}
+                      <button
+                        className="ws-icon"
+                        disabled={busyId === b.id}
+                        aria-label={'Supprimer ' + b.title}
+                        onClick={() => setDeleteTarget(b)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
                       <WLink to={'/breakfasts/' + b.id} className="ws-icon">
                         <ChevronRight size={17} />
-                        <span className="sr-only">Ouvrir {b.title}</span>
+                        <span className="sr-only">Modifier {b.title}</span>
                       </WLink>
                     </div>
                   </td>
@@ -282,7 +418,7 @@ export function Breakfasts() {
       <div className="ws-pagination">
         <span>
           {filtered.length} Breakfast{filtered.length > 1 ? 's' : ''} ·{' '}
-          {Math.min((page - 1) * 8 + 1, filtered.length)}–
+          {filtered.length ? Math.min((page - 1) * 8 + 1, filtered.length) : 0}–
           {Math.min(page * 8, filtered.length)} affiché(s)
         </span>
         <div>
@@ -304,17 +440,21 @@ export function Breakfasts() {
         </div>
       </div>
       <Modal
-        open={!!archiveId}
-        onClose={() => setArchiveId('')}
-        title="Archiver ce brouillon ?"
-        description="Le contenu restera accessible dans l’onglet Archivé."
+        open={!!deleteTarget}
+        onClose={() => !busyId && setDeleteTarget(null)}
+        title="Supprimer ce Breakfast ?"
+        description={
+          deleteTarget
+            ? `« ${deleteTarget.title} » sera retiré de Neon ainsi que ses médias sur Cloudflare R2.`
+            : ''
+        }
       >
         <div className="ws-modal-actions">
-          <Button variant="secondary" onClick={() => setArchiveId('')}>
+          <Button variant="secondary" disabled={!!busyId} onClick={() => setDeleteTarget(null)}>
             Annuler
           </Button>
-          <Button onClick={archive} icon={Archive}>
-            Archiver le brouillon
+          <Button variant="danger" disabled={!!busyId} onClick={confirmRemove} icon={Trash2}>
+            {busyId ? 'Suppression…' : 'Supprimer définitivement'}
           </Button>
         </div>
       </Modal>

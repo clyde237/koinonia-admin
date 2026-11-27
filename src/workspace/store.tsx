@@ -1,8 +1,12 @@
 import { WorkspaceContext } from './context'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AdminUser } from '../lib/auth'
-import { covers, emptyData, exampleData } from './data'
-import { dayISO, parseWorkspace, type Breakfast } from './model'
+import {
+  fetchAdminBreakfasts,
+  fetchR2StorageStats,
+} from '../lib/breakfasts-client'
+import { emptyData, exampleData } from './data'
+import { parseWorkspace, type Breakfast, type R2StorageStatus } from './model'
 
 export function WorkspaceProvider({
   children,
@@ -28,8 +32,10 @@ export function WorkspaceProvider({
   const [catalogue, setCatalogue] = useState<Breakfast[]>([])
   const [catalogueLoading, setCatalogueLoading] = useState(!preview)
   const [catalogueError, setCatalogueError] = useState('')
+  const [r2Status, setR2Status] = useState<R2StorageStatus | null>(null)
   const [revision, setRevision] = useState(0)
   const [notice, setNotice] = useState('')
+
   useEffect(() => {
     // Synchronise le retour d’erreur avec le stockage externe au composant.
     try {
@@ -41,69 +47,36 @@ export function WorkspaceProvider({
       setStorageError(true)
     }
   }, [data, key])
+
   useEffect(() => {
     if (preview) return
     const controller = new AbortController()
-    // Le changement de requête invalide l’ancien résultat du catalogue.
     // oxlint-disable-next-line react/set-state-in-effect
     setCatalogueLoading(true)
     setCatalogueError('')
-    fetch('/api/breakfasts', { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok)
-          throw new Error('Le catalogue publié est indisponible.')
-        const items: unknown = await response.json()
-        if (!Array.isArray(items))
-          throw new Error('Le catalogue reçu est invalide.')
-        setCatalogue(
-          items
-            .filter(
-              (item) =>
-                typeof item.id === 'string' && typeof item.title === 'string',
-            )
-            .map((item, i) => ({
-              id: item.id,
-              title: item.title,
-              summary: item.summary ?? '',
-              text: item.text ?? '',
-              author: item.author ?? 'Koinonia',
-              reference: item.scriptureRef ?? '',
-              date: item.publishedOn ?? dayISO(),
-              time: '06:00',
-              status: 'Publié',
-              format:
-                item.format === 'video'
-                  ? 'Vidéo'
-                  : item.format === 'text'
-                    ? 'Lecture'
-                    : 'Vidéo + lecture',
-              coverImage: item.coverUrl,
-              image: item.thumbnailUrl ?? covers[i % covers.length],
-              tags: Array.isArray(item.tags) ? item.tags : [],
-              source: 'catalogue',
-              videoUrl: item.videoUrl,
-              pdfUrl: item.pdfUrl,
-            })),
-        )
+
+    void fetchAdminBreakfasts(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setCatalogue(items)
       })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setCatalogueError(
-            error instanceof Error
-              ? error.message
-              : 'Connexion au catalogue impossible.',
-          )
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setCatalogueError(error.message)
       })
       .finally(() => {
         if (!controller.signal.aborted) setCatalogueLoading(false)
       })
+    void fetchR2StorageStats(controller.signal).then((status) => {
+      if (!controller.signal.aborted) setR2Status(status)
+    }).catch(() => { /* Les statistiques ne bloquent pas le catalogue. */ })
     return () => controller.abort()
   }, [preview, revision])
+
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 4500)
+    const timer = setTimeout(() => setNotice(''), 5500)
     return () => clearTimeout(timer)
   }, [notice])
+
   const log = (action: string, subject: string) =>
     setData((d) => ({
       ...d,
@@ -117,6 +90,24 @@ export function WorkspaceProvider({
         ...d.logs,
       ].slice(0, 100),
     }))
+
+  const upsertCatalogueItem = (item: Breakfast) => {
+    setCatalogue((prev) => [item, ...prev.filter((b) => b.id !== item.id)])
+    setRevision((v) => v + 1)
+  }
+
+  const removeCatalogueItem = (id: string) => {
+    setCatalogue((prev) => prev.filter((b) => b.id !== id))
+    setRevision((v) => v + 1)
+  }
+
+  const combinedBreakfasts = preview
+    ? data.breakfasts
+    : [
+        ...catalogue,
+        ...data.breakfasts.filter((local) => !catalogue.some((remote) => remote.id === local.id)),
+      ]
+
   return (
     <WorkspaceContext.Provider
       value={{
@@ -124,10 +115,13 @@ export function WorkspaceProvider({
         setData,
         user,
         preview,
-        breakfasts: [...data.breakfasts, ...catalogue],
+        breakfasts: combinedBreakfasts,
         catalogueLoading,
         catalogueError,
+        r2Status,
         reloadCatalogue: () => setRevision((v) => v + 1),
+        upsertCatalogueItem,
+        removeCatalogueItem,
         toast: (message) => {
           if (data.settings.notifications) setNotice(message)
         },

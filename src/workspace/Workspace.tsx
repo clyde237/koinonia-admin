@@ -1,3 +1,4 @@
+import { MediaImage } from './MediaLibraryBrowser'
 import { useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
@@ -367,7 +368,7 @@ function Shell({
             <p>
               {preview
                 ? 'Données de démonstration · explorez les pages et essayez les formulaires.'
-                : 'Les brouillons restent sur cet appareil. Les comptes de l’équipe utilisent le service central.'}
+                : 'Les Breakfasts et la médiathèque utilisent le service central. Les autres préparations restent sur cet appareil.'}
             </p>
             <WLink to="/aide">
               En savoir plus
@@ -457,7 +458,7 @@ function Shell({
               key={b.id}
               className="ws-command-result"
             >
-              <img src={b.image} alt="" />
+              <MediaImage src={b.image} className="ws-breakfast-photo" />
               <span>
                 {b.title}
                 <small>Breakfast</small>

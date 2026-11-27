@@ -1,3 +1,4 @@
+import { MediaImage } from '../MediaLibraryBrowser'
 import { downloadText } from '../downloads'
 import {
   ArrowDownToLine,
@@ -130,11 +131,7 @@ export function Dashboard() {
         <section className="ws-daily">
           {featured ? (
             <>
-              <img
-                src={featured.image}
-                alt="Miniature du Breakfast à la une"
-                className="ws-daily-image"
-              />
+              {featured.image && <MediaImage src={featured.image} className="ws-daily-image" />}
               <div className="ws-daily-shade" />
               <div className="ws-daily-top">
                 <span className="ws-hero-label">
