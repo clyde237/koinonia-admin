@@ -1,3 +1,4 @@
+import { roleDescriptions, roleLabels } from '../../lib/admin-roles'
 import { useState } from 'react'
 import {
   Bell,
@@ -34,25 +35,22 @@ export function Team() {
     <>
       <PageHeading
         title="Équipe & accès"
-        description="Donner à chacun les bons outils, au bon endroit."
+        description="Créez des accès et affectez les responsables à leurs communautés."
       >
         <Badge status={preview ? 'Aperçu' : 'Connecté'} />
       </PageHeading>
       <div className="ws-role-summary">
-        <div>
-          <ShieldCheck size={22} />
-          <span>
-            <strong>Administration</strong>
-            <small>Comptes, permissions et publications</small>
-          </span>
-        </div>
-        <div>
-          <FileText size={22} />
-          <span>
-            <strong>Édition Breakfast</strong>
-            <small>Rédaction et préparation du calendrier</small>
-          </span>
-        </div>
+        {([
+          ['administrator', ShieldCheck],
+          ['breakfast_editor', FileText],
+          ['community_admin', ShieldCheck],
+          ['community_animator', FileText],
+        ] as const).map(([role, Icon]) => (
+          <div key={role}>
+            <Icon size={22} />
+            <span><strong>{roleLabels[role]}</strong><small>{roleDescriptions[role]}</small></span>
+          </div>
+        ))}
       </div>
       <AccountManagement preview={preview} />
     </>

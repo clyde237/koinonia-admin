@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useWorkspace } from '../context'
+import { eventStatusLabel } from '../../lib/events-client'
 import { dayISO, formatDate } from '../model'
 import { Badge, Button, EmptyState, PageHeading, Panel, WLink } from '../ui'
 export function Planning() {
-  const { breakfasts, data } = useWorkspace()
+  const { breakfasts, data, preview, adminEvents } = useWorkspace()
   const [month, setMonth] = useState(() => {
       const d = new Date()
       return new Date(d.getFullYear(), d.getMonth(), 1)
@@ -28,10 +29,20 @@ export function Planning() {
       }
     },
   )
+  const dayEvents = preview
+    ? data.events.filter((e) => e.date === selected)
+    : adminEvents
+        .filter((e) => e.eventDate === selected && e.status !== 'archived')
+        .map((e) => ({
+          id: e.id,
+          title: e.title,
+          time: e.eventTime,
+          status: eventStatusLabel(e.status),
+        }))
   const events = [
     ...breakfasts.filter((b) => b.date === selected),
-    ...data.events.filter((e) => e.date === selected),
-  ]
+    ...dayEvents,
+  ].sort((a, b) => a.time.localeCompare(b.time))
   return (
     <>
       <PageHeading

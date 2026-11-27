@@ -1,3 +1,4 @@
+import type { AdminRole } from './admin-roles'
 import { createAuthClient } from 'better-auth/react'
 
 export const authClient = createAuthClient({
@@ -10,7 +11,7 @@ export type AdminUser = {
   id: string
   email: string
   name: string
-  role: 'owner' | 'administrator' | 'breakfast_editor'
+  role: AdminRole
   mustChangePassword: boolean
   permissions: string[]
 }

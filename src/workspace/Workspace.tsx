@@ -2,6 +2,7 @@ import { MediaImage } from './MediaLibraryBrowser'
 import { useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
+  Navigate,
   NavLink,
   Route,
   Routes,
@@ -22,7 +23,7 @@ import type { AdminUser } from '../lib/auth'
 import logo from '../assets/logo-koinonia.png'
 import { WorkspaceProvider } from './store'
 import { useWorkspace } from './context'
-import { allPages, navigation } from './navigation'
+import { allPages, navigation, type NavigationItem } from './navigation'
 import { Avatar, EmptyState, Modal, SearchField, WLink } from './ui'
 import { Dashboard } from './pages/Dashboard'
 import { Breakfasts } from './pages/Breakfasts'
@@ -35,7 +36,8 @@ import {
   Memberships,
   Moderation,
 } from './pages/Community'
-import { Events, Facebook, Notifications } from './pages/Communications'
+import { Facebook, Notifications } from './pages/Communications'
+import { Events } from './pages/Events'
 import { Bible, MediaLibrary } from './pages/Library'
 import {
   Activity,
@@ -79,7 +81,7 @@ function Shell({
   busy,
   error,
 }: Pick<Props, 'onLogout' | 'busy' | 'error'>) {
-  const { user, preview, data, breakfasts, storageError } = useWorkspace()
+  const { user, preview, data, breakfasts, adminMemberships, storageError } = useWorkspace()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false),
     [searchOpen, setSearchOpen] = useState(false),
@@ -87,14 +89,26 @@ function Shell({
     [notificationsOpen, setNotificationsOpen] = useState(false)
   const sidebar = useRef<HTMLElement>(null)
   const manager = user.permissions.includes('admins:manage')
+  const canCommunity = manager || user.permissions.includes('communities:write')
+  const canBreakfast = manager || user.permissions.includes('breakfasts:write')
+  const canShare = manager || user.permissions.includes('breakfasts:share')
+  const canEvents = manager || user.permissions.includes('events:write')
+  const landing = canCommunity ? '/communautes' : '/breakfasts'
+  const canSeeNav = (item: NavigationItem) =>
+    (!item.admin || manager) &&
+    (!item.community || canCommunity) &&
+    (!item.breakfast || canBreakfast) &&
+    (!item.share || canShare) &&
+    (!item.events || canEvents)
   const visibleNavigation = navigation
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => !('admin' in item) || !item.admin || manager,
-      ),
+      items: group.items.filter(canSeeNav),
     }))
     .filter((group) => group.items.length)
+  const pendingMembershipsCount = preview
+    ? data.memberships.filter((r) => r.status === 'En attente').length
+    : adminMemberships.filter((r) => r.status === 'pending').length
   const label = location.pathname.startsWith('/breakfasts/')
     ? 'Rédaction du Breakfast'
     : (allPages.find((p) => p.to === location.pathname)?.label ??
@@ -172,11 +186,11 @@ function Shell({
   const foundPages = allPages
     .filter(
       (p) =>
-        (!('admin' in p) || !p.admin || manager) &&
+        canSeeNav(p) &&
         p.label.toLowerCase().includes(search.toLowerCase()),
     )
     .slice(0, 6)
-  const foundBreakfasts = search.trim()
+  const foundBreakfasts = canBreakfast && search.trim()
     ? breakfasts
         .filter((b) => b.title.toLowerCase().includes(search.toLowerCase()))
         .slice(0, 4)
@@ -187,13 +201,19 @@ function Shell({
     ) : (
       <EmptyState
         title="Un accès réservé à l’équipe d’administration"
-        description="Votre rôle d’éditeur vous permet de préparer les Breakfasts et leur programmation."
+        description="Consultez les modules disponibles pour votre rôle."
       >
-        <WLink to="/breakfasts" className="ws-button primary">
-          Ouvrir les Breakfasts
+        <WLink to={landing} className="ws-button primary">
+          {canCommunity ? 'Ouvrir les communautés' : 'Ouvrir les Breakfasts'}
         </WLink>
       </EmptyState>
     )
+  const allowedCommunity = (children: React.ReactNode) =>
+    canCommunity ? children : allowed(children)
+  const allowedBreakfast = (children: React.ReactNode) =>
+    canBreakfast ? children : allowed(children)
+  const allowedEvents = (children: React.ReactNode) =>
+    canEvents ? children : allowed(children)
   return (
     <div
       className="ws-app"
@@ -245,9 +265,7 @@ function Shell({
           {visibleNavigation.map((group) => (
             <div key={group.label} className="ws-nav-group">
               <p>{group.label}</p>
-              {group.items
-                .filter((item) => !('admin' in item) || !item.admin || manager)
-                .map((item) => (
+              {group.items.map((item) => (
                   <NavLink
                     key={item.to}
                     to={to(item.to)}
@@ -258,18 +276,9 @@ function Shell({
                   >
                     <item.icon size={19} strokeWidth={1.7} />
                     <span>{item.label}</span>
-                    {item.to === '/adhesions' &&
-                      !!data.memberships.filter(
-                        (r) => r.status === 'En attente',
-                      ).length && (
-                        <small>
-                          {
-                            data.memberships.filter(
-                              (r) => r.status === 'En attente',
-                            ).length
-                          }
-                        </small>
-                      )}
+                    {item.to === '/adhesions' && !!pendingMembershipsCount && (
+                      <small>{pendingMembershipsCount}</small>
+                    )}
                   </NavLink>
                 ))}
             </div>
@@ -286,7 +295,11 @@ function Shell({
               <span>
                 <strong>{user.name}</strong>
                 <small>
-                  {manager ? 'Administration' : 'Édition Breakfast'}
+                  {manager
+                    ? 'Administration'
+                    : user.role === 'community_admin'
+                      ? 'Admin de communauté'
+                      : 'Édition Breakfast'}
                 </small>
               </span>
             </WLink>
@@ -363,12 +376,12 @@ function Shell({
           <div className={`ws-mode-bar ${preview ? 'preview' : ''}`}>
             <span>
               <i />
-              {preview ? 'MODE APERÇU' : 'ESPACE DE PRÉPARATION'}
+              {preview ? 'MODE APERÇU' : 'ESPACE CONNECTÉ'}
             </span>
             <p>
               {preview
                 ? 'Données de démonstration · explorez les pages et essayez les formulaires.'
-                : 'Les Breakfasts et la médiathèque utilisent le service central. Les autres préparations restent sur cet appareil.'}
+                : 'Les Breakfasts, la médiathèque et les communautés sont synchronisés avec Neon & Cloudflare R2.'}
             </p>
             <WLink to="/aide">
               En savoir plus
@@ -382,23 +395,23 @@ function Shell({
             </div>
           )}
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/breakfasts" element={<Breakfasts />} />
-            <Route path="/breakfasts/nouveau" element={<Editor key="new" />} />
+            <Route path="/" element={manager ? <Dashboard /> : <Navigate to={to(landing)} replace />} />
+            <Route path="/breakfasts" element={allowedBreakfast(<Breakfasts />)} />
+            <Route path="/breakfasts/nouveau" element={allowedBreakfast(<Editor key="new" />)} />
             <Route
               path="/breakfasts/:id"
-              element={<Editor key={location.pathname} />}
+              element={allowedBreakfast(<Editor key={location.pathname} />)}
             />
-            <Route path="/programmation" element={<Planning />} />
-            <Route path="/mediatheque" element={<MediaLibrary />} />
-            <Route path="/bible" element={<Bible />} />
-            <Route path="/diffusion" element={allowed(<Facebook />)} />
+            <Route path="/programmation" element={allowedBreakfast(<Planning />)} />
+            <Route path="/mediatheque" element={allowedBreakfast(<MediaLibrary />)} />
+            <Route path="/bible" element={allowed(<Bible />)} />
+            <Route path="/diffusion" element={canShare ? <Facebook /> : allowed(<Facebook />)} />
             <Route path="/membres" element={allowed(<Members />)} />
-            <Route path="/communautes" element={allowed(<Communities />)} />
-            <Route path="/adhesions" element={allowed(<Memberships />)} />
-            <Route path="/conversations" element={allowed(<Conversations />)} />
+            <Route path="/communautes" element={allowedCommunity(<Communities />)} />
+            <Route path="/adhesions" element={allowedCommunity(<Memberships />)} />
+            <Route path="/conversations" element={allowedCommunity(<Conversations />)} />
             <Route path="/moderation" element={allowed(<Moderation />)} />
-            <Route path="/evenements" element={allowed(<Events />)} />
+            <Route path="/evenements" element={allowedEvents(<Events />)} />
             <Route path="/notifications" element={allowed(<Notifications />)} />
             <Route path="/statistiques" element={allowed(<Statistics />)} />
             <Route path="/equipe" element={allowed(<Team />)} />

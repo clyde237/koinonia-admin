@@ -1,10 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import {
   Bell,
-  CalendarDays,
-  Clock3,
-  MapPin,
-  Plus,
   Send,
   Smartphone,
 } from 'lucide-react'
@@ -15,162 +11,10 @@ import {
   Button,
   EmptyState,
   LocalNote,
-  Modal,
   PageHeading,
   Panel,
 } from '../ui'
-export function Events() {
-  const { data, setData, toast, log } = useWorkspace()
-  const [open, setOpen] = useState(false)
-  function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    const item = {
-      id: crypto.randomUUID(),
-      title: String(f.get('title')),
-      description: String(f.get('description')),
-      date: String(f.get('date')),
-      time: String(f.get('time')),
-      location: String(f.get('location')),
-      status: 'Brouillon' as const,
-    }
-    setData((d) => ({ ...d, events: [item, ...d.events] }))
-    log('Événement préparé', item.title)
-    setOpen(false)
-    toast('Le brouillon d’événement est enregistré localement.')
-  }
-  return (
-    <>
-      <PageHeading
-        title="Événements"
-        description="Créer des rendez-vous pour vivre la communion."
-      >
-        <Button icon={Plus} onClick={() => setOpen(true)}>
-          Préparer un événement
-        </Button>
-      </PageHeading>
-      <div className="ws-events-grid">
-        {data.events.map((event) => (
-          <article className="ws-event-card" key={event.id}>
-            <div className="ws-event-date">
-              <CalendarDays size={25} />
-              <strong>{event.date.slice(-2)}</strong>
-              <span>
-                {new Date(event.date + 'T12:00').toLocaleDateString('fr-FR', {
-                  month: 'long',
-                })}
-              </span>
-            </div>
-            <div>
-              <Badge status={event.status} />
-              <h2>{event.title}</h2>
-              <p>{event.description}</p>
-              <div className="ws-event-meta">
-                <span>
-                  <Clock3 size={15} />
-                  {event.time} · Douala
-                </span>
-                <span>
-                  <MapPin size={15} />
-                  {event.location}
-                </span>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setData((d) => ({
-                    ...d,
-                    events: d.events.map((e) =>
-                      e.id === event.id
-                        ? {
-                            ...e,
-                            status:
-                              e.status === 'Brouillon'
-                                ? 'Programmé'
-                                : 'Brouillon',
-                          }
-                        : e,
-                    ),
-                  }))
-                  toast('Le statut de préparation local a été modifié.')
-                }}
-              >
-                {event.status === 'Brouillon'
-                  ? 'Préparer la programmation'
-                  : 'Remettre en brouillon'}
-              </Button>
-            </div>
-          </article>
-        ))}
-      </div>
-      {!data.events.length && (
-        <Panel>
-          <EmptyState
-            title="Le prochain rendez-vous reste à écrire"
-            description="Préparez une rencontre, une matinée de prière ou un temps de partage."
-          />
-        </Panel>
-      )}
-      <LocalNote />
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Préparer un événement"
-      >
-        <form className="ws-form" onSubmit={save}>
-          <label>
-            Titre
-            <input
-              name="title"
-              required
-              minLength={3}
-              placeholder="Matinée de prière et de communion"
-            />
-          </label>
-          <label>
-            Description
-            <textarea rows={3} name="description" required />
-          </label>
-          <div className="ws-form-row">
-            <label>
-              Date
-              <input
-                name="date"
-                type="date"
-                min={dayISO()}
-                defaultValue={dayISO()}
-                required
-              />
-            </label>
-            <label>
-              Heure
-              <input name="time" type="time" defaultValue="09:00" required />
-            </label>
-          </div>
-          <label>
-            Lieu ou lien de rencontre
-            <input
-              name="location"
-              placeholder="En ligne ou adresse du lieu"
-              required
-            />
-          </label>
-          <LocalNote />
-          <div className="ws-modal-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setOpen(false)}
-            >
-              Annuler
-            </Button>
-            <Button type="submit">Enregistrer le brouillon</Button>
-          </div>
-        </form>
-      </Modal>
-    </>
-  )
-}
+
 export function Notifications() {
   const { data, setData, toast, log } = useWorkspace()
   const [title, setTitle] = useState(''),
@@ -315,7 +159,7 @@ export function Facebook() {
     <>
       <PageHeading
         title="Diffusion Facebook"
-        description="Préparer le prolongement des méditations sur votre page."
+        description="Préparez et partagez les Breakfasts sur votre page."
       />
       <div className="ws-summary-strip">
         <span className="ws-facebook-mark">f</span>
@@ -374,10 +218,14 @@ export function Facebook() {
               />
             </label>
             <LocalNote>
-              Vous pouvez préparer et copier ce contenu. La connexion à une page
-              Facebook sera ajoutée lors du raccordement de la diffusion.
+              Copiez le texte, puis ouvrez Facebook et collez-le dans la publication de votre page.
             </LocalNote>
-            <Button type="submit">Copier le texte préparé</Button>
+            <div className="ws-toolbar">
+              <Button type="submit">Copier le texte préparé</Button>
+              <a className="ws-button secondary" href="https://www.facebook.com/" target="_blank" rel="noreferrer">
+                Ouvrir Facebook
+              </a>
+            </div>
           </form>
         </Panel>
         <Panel title="Aperçu du contenu">

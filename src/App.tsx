@@ -190,6 +190,10 @@ function App() {
           mustChangePassword: false,
           permissions: [
             'admins:manage',
+            'breakfasts:share',
+            'communities:edit',
+            'events:feature',
+            'events:delete',
             'breakfasts:write',
             'breakfasts:schedule',
           ],
