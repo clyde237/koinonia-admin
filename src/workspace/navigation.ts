@@ -24,7 +24,7 @@ export const navigation = [
   {
     label: 'Vue d’ensemble',
     items: [
-      { label: 'Tableau de bord', to: '/', icon: LayoutDashboard },
+      { label: 'Tableau de bord', to: '/', icon: LayoutDashboard, admin: true },
       {
         label: 'Statistiques',
         to: '/statistiques',
@@ -36,16 +36,16 @@ export const navigation = [
   {
     label: 'Contenus & publications',
     items: [
-      { label: 'Breakfasts', to: '/breakfasts', icon: Sunrise },
-      { label: 'Programmation', to: '/programmation', icon: CalendarDays },
-      { label: 'Médiathèque', to: '/mediatheque', icon: Image },
+      { label: 'Breakfasts', to: '/breakfasts', icon: Sunrise, breakfast: true },
+      { label: 'Programmation', to: '/programmation', icon: CalendarDays, breakfast: true },
+      { label: 'Médiathèque', to: '/mediatheque', icon: Image, breakfast: true },
       {
         label: 'Diffusion Facebook',
         to: '/diffusion',
         icon: Radio,
-        admin: true,
+        share: true,
       },
-      { label: 'Bible & verset du jour', to: '/bible', icon: BookOpen },
+      { label: 'Bible & verset du jour', to: '/bible', icon: BookOpen, admin: true },
     ],
   },
   {
@@ -56,19 +56,19 @@ export const navigation = [
         label: 'Communautés',
         to: '/communautes',
         icon: HeartHandshake,
-        admin: true,
+        community: true,
       },
       {
         label: 'Demandes d’adhésion',
         to: '/adhesions',
         icon: UserRoundCheck,
-        admin: true,
+        community: true,
       },
       {
         label: 'Conversations',
         to: '/conversations',
         icon: MessagesSquare,
-        admin: true,
+        community: true,
       },
       {
         label: 'Modération',
@@ -80,7 +80,7 @@ export const navigation = [
         label: 'Événements',
         to: '/evenements',
         icon: CalendarHeart,
-        admin: true,
+        events: true,
       },
       { label: 'Notifications', to: '/notifications', icon: Bell, admin: true },
     ],
@@ -109,7 +109,17 @@ export const extraPages = [
   { label: 'Centre d’aide', to: '/aide', icon: CircleHelp },
   { label: 'Modules à venir', to: '/evolutions', icon: Layers3 },
 ]
-export const allPages = [
-  ...navigation.flatMap((group) => group.items),
+export type NavigationItem = {
+  label: string
+  to: string
+  icon: typeof LayoutDashboard
+  admin?: boolean
+  community?: boolean
+  breakfast?: boolean
+  share?: boolean
+  events?: boolean
+}
+export const allPages: NavigationItem[] = [
+  ...navigation.flatMap<NavigationItem>((group) => group.items),
   ...extraPages,
 ]

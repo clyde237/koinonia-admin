@@ -40,8 +40,11 @@ export function WLink({
   className?: string
 }) {
   const { preview } = useWorkspace()
+  const target = preview
+    ? `${to}${to.includes('?') ? '&' : '?'}apercu=1`
+    : to
   return (
-    <Link className={className} to={to + (preview ? '?apercu=1' : '')}>
+    <Link className={className} to={target}>
       {children}
     </Link>
   )
@@ -80,15 +83,18 @@ export function Badge({
   const kind = [
     'Publié',
     'Actif',
+    'Active',
     'Acceptée',
+    'Membre',
+    'Animateur',
     'Résolu',
     'Ouvert',
     'Connecté',
   ].includes(status)
     ? 'positive'
-    : ['Programmé', 'Préparée', 'En attente', 'À examiner'].includes(status)
+    : ['Programmé', 'Préparée', 'En attente', 'À examiner', 'Lecture seule'].includes(status)
       ? 'warning'
-      : ['Suspendu', 'Refusée', 'Erreur'].includes(status)
+      : ['Suspendu', 'Suspendue', 'Refusée', 'Erreur'].includes(status)
         ? 'negative'
         : 'neutral'
   return (

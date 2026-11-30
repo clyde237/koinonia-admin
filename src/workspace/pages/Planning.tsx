@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useWorkspace } from '../context'
+import { eventStatusLabel } from '../../lib/events-client'
 import { dayISO, formatDate } from '../model'
 import { Badge, Button, EmptyState, PageHeading, Panel, WLink } from '../ui'
 export function Planning() {
-  const { breakfasts, data } = useWorkspace()
+  const { breakfasts, data, preview, adminEvents } = useWorkspace()
   const [month, setMonth] = useState(() => {
       const d = new Date()
       return new Date(d.getFullYear(), d.getMonth(), 1)
@@ -28,17 +29,27 @@ export function Planning() {
       }
     },
   )
+  const dayEvents = preview
+    ? data.events.filter((e) => e.date === selected)
+    : adminEvents
+        .filter((e) => e.eventDate === selected && e.status !== 'archived')
+        .map((e) => ({
+          id: e.id,
+          title: e.title,
+          time: e.eventTime,
+          status: eventStatusLabel(e.status),
+        }))
   const events = [
     ...breakfasts.filter((b) => b.date === selected),
-    ...data.events.filter((e) => e.date === selected),
-  ]
+    ...dayEvents,
+  ].sort((a, b) => a.time.localeCompare(b.time))
   return (
     <>
       <PageHeading
         title="Programmation"
         description="Donnez un rythme à la vie de Koinonia."
       >
-        <WLink to="/breakfasts/nouveau" className="ws-button primary">
+        <WLink to={`/breakfasts/nouveau?date=${encodeURIComponent(selected)}`} className="ws-button primary">
           <Plus size={17} />
           Préparer une publication
         </WLink>
@@ -96,9 +107,9 @@ export function Planning() {
           </div>
           <div className="ws-calendar-grid">
             {days.map((d) => {
-              const entries = breakfasts.filter(
-                (b) => b.date === d.key && b.status !== 'Archivé',
-              )
+              const entries = breakfasts
+                .filter((b) => b.date === d.key && b.status !== 'Archivé')
+                .sort((a, b) => a.time.localeCompare(b.time))
               return (
                 <button
                   key={d.key}
@@ -129,7 +140,7 @@ export function Planning() {
             </span>
             <span>
               <i className="warning" />
-              Préparation locale
+              Programmé ou brouillon
             </span>
           </div>
         </Panel>

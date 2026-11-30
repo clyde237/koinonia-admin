@@ -15,7 +15,26 @@ export type Breakfast = {
   source: 'local' | 'example' | 'catalogue'
   videoUrl?: string
   pdfUrl?: string
+  thumbnailImage?: string
   coverImage?: string
+  prayer?: string
+  scriptureText?: string
+  hasVideo?: boolean
+  hasAudio?: boolean
+  hasPdf?: boolean
+  videoSizeBytes?: number
+  videoOriginalBytes?: number
+  storage?: 'r2' | 'local'
+  createdAt?: string
+  updatedAt?: string
+}
+export type R2StorageStatus = {
+  configured: boolean
+  bucket?: string
+  totalBytes: number
+  objectCount: number
+  quotaBytes: number
+  publicUrl?: string
 }
 export type Member = {
   id: string
@@ -109,6 +128,44 @@ export type WorkspaceData = {
 }
 export const dayISO = (date = new Date()) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Douala' }).format(date)
+export const timeNowISO = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Douala',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date)
+  const hour = parts.find((p) => p.type === 'hour')?.value ?? '06'
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00'
+  return `${hour === '24' ? '00' : hour}:${minute}`
+}
+export function compareBreakfastRecency(a: Breakfast, b: Breakfast): number {
+  if (a.date !== b.date) return (b.date || '').localeCompare(a.date || '')
+  const timeA = /^([01]\d|2[0-3]):[0-5]\d$/.test(a.time) ? a.time : '06:00'
+  const timeB = /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time) ? b.time : '06:00'
+  if (timeA !== timeB) return timeB.localeCompare(timeA)
+  const stampA = Date.parse(a.updatedAt ?? a.createdAt ?? '')
+  const stampB = Date.parse(b.updatedAt ?? b.createdAt ?? '')
+  const safeA = Number.isFinite(stampA) ? stampA : 0
+  const safeB = Number.isFinite(stampB) ? stampB : 0
+  return safeB - safeA
+}
+export const isValidCalendarDate = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const check = new Date(Date.UTC(year, month - 1, day))
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day
+  )
+}
+export const scheduledTimestampMs = (date: string, time = '06:00') => {
+  if (!isValidCalendarDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    return undefined
+  const ms = Date.parse(`${date}T${time}:00+01:00`)
+  return Number.isFinite(ms) ? ms : undefined
+}
 export const formatDate = (value: string, long = false) => {
   const date = new Date(value.length === 10 ? value + 'T12:00:00' : value)
   return Number.isNaN(date.getTime())
@@ -126,18 +183,13 @@ export function validateBreakfast(
     return 'Le titre doit contenir au moins 3 caractères.'
   if (item.status === 'Programmé' && (!item.date || !item.time))
     return 'Choisissez une date et une heure de publication.'
-  if (
-    item.status === 'Programmé' &&
-    (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time) ||
-      !Number.isFinite(Date.parse(`${item.date}T${item.time}:00+01:00`)))
-  )
-    return 'La date ou l’heure de publication est invalide.'
-  if (
-    item.status === 'Programmé' &&
-    new Date(`${item.date}T${item.time}:00+01:00`).getTime() <= Date.now()
-  )
-    return 'La programmation doit être dans le futur.'
+  if (item.status === 'Programmé') {
+    const ms = scheduledTimestampMs(item.date, item.time)
+    if (ms === undefined)
+      return 'La date ou l’heure de publication est invalide.'
+    if (ms <= Date.now())
+      return 'La programmation doit être dans le futur.'
+  }
   return null
 }
 const isRecord = (value: unknown): value is Record<string, unknown> =>

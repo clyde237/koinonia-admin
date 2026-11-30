@@ -1,13 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Copy, LoaderCircle, ShieldCheck, Users } from 'lucide-react'
 import { adminRequest, type AdminUser } from '../lib/auth'
+import { assignableRoles, isCommunityRole, roleDescriptions, roleLabels, type AssignableRole } from '../lib/admin-roles'
+
 type Account = AdminUser & { active: boolean }
-type NewAccount = { email: string; temporaryPassword: string }
-const roleNames = {
-  owner: 'Responsable de la plateforme',
-  administrator: 'Administrateur',
-  breakfast_editor: 'Éditeur Breakfast',
-}
+type Community = { id: string; name: string }
+type NewAccount = { email: string; temporaryPassword: string; communityAssignmentPending?: boolean }
 
 export function AccountManagement({ preview = false }: { preview?: boolean }) {
   const [accounts, setAccounts] = useState<Account[]>(() =>
@@ -39,7 +37,12 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
   const [error, setError] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState('breakfast_editor')
+  const [role, setRole] = useState<AssignableRole>('breakfast_editor')
+  const [communities, setCommunities] = useState<Community[]>([])
+  const [communityIds, setCommunityIds] = useState<string[]>([])
+  const [communityError, setCommunityError] = useState(false)
+  const [communityLoading, setCommunityLoading] = useState(!preview)
+  const scoped = isCommunityRole(role)
   const [created, setCreated] = useState<NewAccount>()
   const [copied, setCopied] = useState(false)
 
@@ -49,6 +52,10 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
   useEffect(() => {
     if (preview) return
     let active = true
+    adminRequest<Community[]>('/communities')
+      .then(items => { if (active) setCommunities(items) })
+      .catch(() => { if (active) setCommunityError(true) })
+      .finally(() => { if (active) setCommunityLoading(false) })
     adminRequest<Account[]>('/users')
       .then((data) => {
         if (active) setAccounts(data)
@@ -82,10 +89,12 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
         name,
         email,
         role,
+        ...(scoped && communityIds.length > 0 ? { communityIds } : {}),
       })
       setCreated(result)
       setName('')
       setEmail('')
+      setCommunityIds([])
       await refresh()
     } catch (failure) {
       setError(
@@ -124,7 +133,8 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
                   <strong>{account.name}</strong>
                   <span>{account.email}</span>
                   <small>
-                    {roleNames[account.role]}
+                    {roleLabels[account.role]}
+                    {!account.active && ' · Accès suspendu'}
                     {account.mustChangePassword
                       ? ' · Première connexion à effectuer'
                       : ''}
@@ -170,18 +180,39 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
             <span>Rôle</span>
             <select
               value={role}
-              onChange={(event) => setRole(event.target.value)}
+              onChange={(event) => {
+                setRole(event.target.value as AssignableRole)
+                setCommunityIds([])
+              }}
               disabled={busy}
             >
-              <option value="breakfast_editor">Éditeur Breakfast</option>
-              <option value="administrator">Administrateur</option>
+              {assignableRoles.map(value => <option key={value} value={value}>{roleLabels[value]}</option>)}
             </select>
           </label>
-          <p className="field-help">
-            {role === 'breakfast_editor'
-              ? 'Rédiger les Breakfasts et programmer leur publication.'
-              : 'Gérer les comptes administratifs et les publications.'}
-          </p>
+          <p className="field-help">{roleDescriptions[role]}</p>
+          {scoped && (
+            <fieldset className="ws-access-communities" disabled={busy || preview}>
+              <legend>Communautés affectées</legend>
+              {communityLoading ? <p role="status">Chargement des communautés…</p>
+                : communityError ? <p>Les communautés sont indisponibles. L’affectation pourra se faire depuis leur fiche.</p>
+                : communities.length ? <div className="ws-access-community-options">
+                    {communities.map(community => (
+                      <label key={community.id}>
+                        <input
+                          type="checkbox"
+                          checked={communityIds.includes(community.id)}
+                          disabled={!communityIds.includes(community.id) && communityIds.length >= 20}
+                          onChange={event => setCommunityIds(current => event.target.checked
+                            ? [...current, community.id] : current.filter(id => id !== community.id))}
+                        />
+                        {community.name}
+                      </label>
+                    ))}
+                  </div>
+                  : <p>Créez une communauté pour y affecter ce compte.</p>}
+              <p className="field-help">Vous pouvez aussi choisir ses communautés plus tard depuis leur fiche.</p>
+            </fieldset>
+          )}
           <button className="primary-button" disabled={busy}>
             {busy ? (
               <LoaderCircle className="spinner" size={18} />
@@ -195,6 +226,7 @@ export function AccountManagement({ preview = false }: { preview?: boolean }) {
           <div className="credentials" role="status">
             <h3>Accès créé</h3>
             <p>{created.email}</p>
+            {created.communityAssignmentPending && <p role="alert">Le compte existe. Terminez l’affectation depuis la fiche de la communauté.</p>}
             <label className="field">
               <span>Mot de passe temporaire</span>
               <input readOnly value={created.temporaryPassword} />

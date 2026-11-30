@@ -1,3 +1,4 @@
+import { MediaImage } from '../MediaLibraryBrowser'
 import { downloadText } from '../downloads'
 import {
   ArrowDownToLine,
@@ -14,7 +15,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useWorkspace } from '../context'
-import { dayISO, exportCsv, formatDate } from '../model'
+import { compareBreakfastRecency, dayISO, exportCsv, formatDate } from '../model'
 import {
   Badge,
   Button,
@@ -34,13 +35,22 @@ export function Dashboard() {
     catalogueLoading,
     catalogueError,
     reloadCatalogue,
+    adminCommunities,
+    adminMemberships,
+    communitiesLoading,
   } = useWorkspace()
-  const published = breakfasts.filter((b) => b.status === 'Publié')
+  const published = [...breakfasts.filter((b) => b.status === 'Publié')].sort(compareBreakfastRecency)
   const upcoming = breakfasts
     .filter((b) => b.status === 'Programmé')
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
   const featured = published.find((b) => b.date === dayISO()) ?? published[0]
   const draftCount = breakfasts.filter((b) => b.status === 'Brouillon').length
+  const activeCommunitiesCount = preview
+    ? data.communities.length
+    : adminCommunities.filter((c) => c.status === 'active').length
+  const pendingMembershipsCount = preview
+    ? data.memberships.filter((r) => r.status === 'En attente').length
+    : adminMemberships.filter((m) => m.status === 'pending').length
   return (
     <>
       <PageHeading
@@ -97,10 +107,10 @@ export function Dashboard() {
           },
           {
             title: 'Communautés',
-            value: data.communities.length,
+            value: activeCommunitiesCount,
             sub: preview
               ? 'Exemples de communautés'
-              : 'Préparées sur cet appareil',
+              : 'Communautés actives sur Neon',
             icon: UsersRound,
             trend: 'Grandir ensemble',
           },
@@ -111,7 +121,8 @@ export function Dashboard() {
               <stat.icon size={19} />
             </div>
             <strong>
-              {catalogueLoading && stat.title === 'Breakfasts publiés'
+              {(catalogueLoading && stat.title === 'Breakfasts publiés') ||
+              (communitiesLoading && stat.title === 'Communautés')
                 ? '…'
                 : stat.value.toString().padStart(2, '0')}
             </strong>
@@ -130,11 +141,7 @@ export function Dashboard() {
         <section className="ws-daily">
           {featured ? (
             <>
-              <img
-                src={featured.image}
-                alt="Miniature du Breakfast à la une"
-                className="ws-daily-image"
-              />
+              {featured.image && <MediaImage src={featured.image} className="ws-daily-image" />}
               <div className="ws-daily-shade" />
               <div className="ws-daily-top">
                 <span className="ws-hero-label">
@@ -210,10 +217,7 @@ export function Dashboard() {
             </span>
             <div>
               <strong>
-                {
-                  data.memberships.filter((r) => r.status === 'En attente')
-                    .length
-                }{' '}
+                {pendingMembershipsCount}{' '}
                 demande(s) d’adhésion
               </strong>
               <p>Accueillir les nouveaux membres.</p>
