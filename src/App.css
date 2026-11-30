@@ -38,7 +38,8 @@
 .brand-footer { color: #c6d6df; font-size: .8rem; }
 .auth-panel { padding: 3rem 2rem 1.5rem; display: flex; flex-direction: column; background: #f7f5f0; }
 .auth-content { margin: auto; padding: 2rem 0; width: 100%; max-width: 420px; }
-.brand { display: block; width: 210px; height: auto; margin-bottom: 3rem; }
+.auth-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 3rem; }
+.brand { display: block; width: 210px; height: auto; min-width: 0; }
 .auth-heading { margin-bottom: 1.75rem; }
 .heading-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 24px; background: #dbece9; color: #007a70; margin-bottom: 1.25rem; }
 .auth-heading p { color: #536478; font-size: .875rem; margin-top: .8rem; }
@@ -105,7 +106,7 @@
   .brand-panel { display: none; }
   .auth-panel { min-height: 100svh; padding: 1.5rem; }
   .auth-content { padding: 1.5rem 0; }
-  .brand { margin-bottom: 2.5rem; }
+  .auth-brand { margin-bottom: 2.5rem; }
   .auth-footer { margin-top: 1rem; }
   .workspace-header { padding: 1rem; }
 }

@@ -325,7 +325,8 @@ function Shell({
             >
               <Menu size={21} />
             </button>
-            <span>Koinonia</span>
+            <span className="ws-brand-name">Koinonia</span>
+            <span className="beta-badge">BETA</span>
             <ChevronRight size={14} />
             <strong>{label}</strong>
           </div>

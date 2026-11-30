@@ -1,4 +1,12 @@
 export type PublicationStatus = 'Publié' | 'Programmé' | 'Brouillon' | 'Archivé'
+export type BreakfastFacebookPublication = {
+  id: string
+  formatKind: 'video' | 'reading' | 'manual'
+  status: 'published' | 'scheduled' | 'failed' | 'pending'
+  platformPostUrl: string | null
+  errorMessage: string | null
+  publishedAt: string | null
+}
 export type Breakfast = {
   id: string
   title: string
@@ -27,6 +35,7 @@ export type Breakfast = {
   storage?: 'r2' | 'local'
   createdAt?: string
   updatedAt?: string
+  facebookPublications?: BreakfastFacebookPublication[]
 }
 export type R2StorageStatus = {
   configured: boolean

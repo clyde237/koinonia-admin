@@ -13,6 +13,7 @@ import {
   Plus,
   Trash2,
   Video,
+  Share2,
 } from 'lucide-react'
 import {
   deleteAdminBreakfast,
@@ -20,6 +21,7 @@ import {
   formatToApi,
   saveAdminBreakfast,
 } from '../../lib/breakfasts-client'
+import { publishBreakfastOnFacebook } from '../../lib/facebook-client'
 import { useWorkspace } from '../context'
 import { exportCsv, formatDate, type Breakfast, type PublicationStatus } from '../model'
 import {
@@ -374,9 +376,48 @@ export function Breakfasts() {
                   </td>
                   <td>
                     <Badge status={b.status} />
+                    {b.facebookPublications?.length ? (
+                      <small className="ws-fb-inline-status">
+                        {b.facebookPublications.every((p) => p.status === 'published')
+                          ? `Facebook ✓ (${b.facebookPublications.length})`
+                          : b.facebookPublications.some((p) => p.status === 'failed')
+                            ? 'Facebook : échec'
+                            : 'Facebook : partiel'}
+                      </small>
+                    ) : null}
                   </td>
                   <td>
                     <div className="ws-row-actions">
+                      {!preview && b.status === 'Publié' && (
+                        <button
+                          className="ws-icon"
+                          disabled={busyId === b.id}
+                          title="Diffuser / relancer sur Facebook"
+                          aria-label={'Diffuser sur Facebook : ' + b.title}
+                          onClick={async () => {
+                            setBusyId(b.id)
+                            try {
+                              const res = await publishBreakfastOnFacebook(b.id, true)
+                              upsertCatalogueItem({ ...b, facebookPublications: res.publications })
+                              const okCount = res.publications.filter((p) => p.status === 'published').length
+                              const failCount = res.publications.filter((p) => p.status === 'failed').length
+                              if (okCount && !failCount) {
+                                toast(`Diffusé sur Facebook (${okCount} format${okCount > 1 ? 's' : ''}).`)
+                              } else if (failCount) {
+                                toast('Diffusion Facebook incomplète : consultez Diffusion Facebook.')
+                              } else {
+                                toast('Aucune publication Facebook créée.')
+                              }
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : 'Diffusion Facebook impossible.')
+                            } finally {
+                              setBusyId('')
+                            }
+                          }}
+                        >
+                          <Share2 size={16} />
+                        </button>
+                      )}
                       <button
                         className="ws-icon"
                         disabled={busyId === b.id}

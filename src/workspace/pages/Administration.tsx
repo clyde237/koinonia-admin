@@ -1,5 +1,5 @@
 import { roleDescriptions, roleLabels } from '../../lib/admin-roles'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Bell,
   BookOpen,
@@ -9,11 +9,16 @@ import {
   FileText,
   HeartHandshake,
   LockKeyhole,
+  RefreshCw,
   Save,
   ShieldCheck,
   UserRound,
   Video,
 } from 'lucide-react'
+import {
+  fetchFacebookAnalytics,
+  type FacebookAnalyticsReport,
+} from '../../lib/facebook-client'
 import { useWorkspace } from '../context'
 import { AccountManagement } from '../../components/AccountManagement'
 import { formatDate } from '../model'
@@ -342,8 +347,46 @@ export function Activity() {
     </>
   )
 }
+function daysAgoIso(days: number): string {
+  const d = new Date(Date.now() - days * 86_400_000)
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Douala' }).format(d)
+}
+
 export function Statistics() {
   const { breakfasts, data, preview } = useWorkspace()
+  const [tab, setTab] = useState<'overview' | 'pages'>('overview')
+  const [rangeDays, setRangeDays] = useState<'7' | '30' | '90'>('30')
+  const [analytics, setAnalytics] = useState<FacebookAnalyticsReport | null>(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(false)
+  const [analyticsError, setAnalyticsError] = useState('')
+  const [reloadNonce, setReloadNonce] = useState(0)
+
+  useEffect(() => {
+    if (preview || tab !== 'pages') return
+    const controller = new AbortController()
+    const fromDate = daysAgoIso(Number(rangeDays) - 1)
+    const toDate = daysAgoIso(0)
+    Promise.resolve()
+      .then(() => {
+        if (!controller.signal.aborted) {
+          setAnalyticsLoading(true)
+          setAnalyticsError('')
+        }
+        return fetchFacebookAnalytics({ fromDate, toDate }, controller.signal)
+      })
+      .then((report) => {
+        setAnalytics(report)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setAnalyticsError(err instanceof Error ? err.message : 'Impossible de charger les statistiques Facebook.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalyticsLoading(false)
+      })
+    return () => controller.abort()
+  }, [preview, tab, rangeDays, reloadNonce])
+
   const dates = Array.from({ length: 7 }, (_, i) => {
     const d = new Date()
     d.setDate(d.getDate() - 6 + i)
@@ -362,91 +405,332 @@ export function Statistics() {
   )
   const max = Math.max(...values, 1)
   const total = breakfasts.filter((b) => b.status === 'Publié').length
+
+  const mediaViewSeries = analytics?.metrics.page_media_view?.values ?? []
+  const maxMediaViews = Math.max(...mediaViewSeries.map((v) => v.value), 1)
+
   return (
     <>
       <PageHeading
         title="Statistiques"
-        description="Comprendre les contenus disponibles, à partir des données de cet espace."
+        description="Suivez les contenus Koinonia et les performances de la page Facebook connectée à Zernio."
       >
         <Badge
           status={
             preview
               ? 'Données de démonstration'
-              : 'Catalogue & brouillons locaux'
+              : tab === 'pages'
+                ? (analytics?.connected ? 'Connecté' : 'Zernio')
+                : 'Catalogue & espace connecté'
           }
         />
       </PageHeading>
-      <div className="ws-metrics stats">
-        {[
-          ['Publications disponibles', total],
-          [
-            'Préparations en cours',
-            data.breakfasts.filter((b) => b.status !== 'Publié').length,
-          ],
-          ['Fiches membres locales', data.members.length],
-          ['Espaces communautaires', data.communities.length],
-        ].map(([label, value]) => (
-          <section className="ws-metric" key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-            <p>{preview ? 'Exemple de données' : 'Comptage dans cet espace'}</p>
-          </section>
-        ))}
-      </div>
-      <div className="ws-chart-layout">
-        <Panel
-          title="Rythme des publications"
-          description="Nombre de Breakfasts publiés dans les sept derniers jours."
+
+      <div className="ws-tabs" role="tablist" aria-label="Vues statistiques">
+        <button
+          role="tab"
+          aria-selected={tab === 'overview'}
+          onClick={() => setTab('overview')}
         >
-          <div
-            className="ws-bars"
-            role="img"
-            aria-label={dates
-              .map(
-                (d, i) =>
-                  `${d.toLocaleDateString('fr-FR')}: ${values[i]} publication`,
-              )
-              .join(', ')}
-          >
-            {dates.map((d, i) => (
-              <div key={d.toISOString()}>
-                <span>{values[i]}</span>
-                <div>
-                  <i
-                    style={{
-                      height: `${Math.max(3, (values[i] / max) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <small>
-                  {d.toLocaleDateString('fr-FR', { weekday: 'short' })}
-                </small>
-              </div>
+          Vue d’ensemble
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'pages'}
+          onClick={() => setTab('pages')}
+        >
+          Analyse des pages
+        </button>
+      </div>
+
+      {tab === 'overview' ? (
+        <>
+          <div className="ws-metrics stats">
+            {[
+              ['Publications disponibles', total],
+              [
+                'Préparations en cours',
+                data.breakfasts.filter((b) => b.status !== 'Publié').length,
+              ],
+              ['Fiches membres locales', data.members.length],
+              ['Espaces communautaires', data.communities.length],
+            ].map(([label, value]) => (
+              <section className="ws-metric" key={label}>
+                <span>{label}</span>
+                <strong>{value}</strong>
+                <p>{preview ? 'Exemple de données' : 'Comptage dans cet espace'}</p>
+              </section>
             ))}
           </div>
-        </Panel>
-        <Panel
-          title="Répartition des formats"
-          description="Les différentes façons de recevoir la Parole."
-        >
-          {['Vidéo + lecture', 'Vidéo', 'Lecture'].map((format) => {
-            const count = breakfasts.filter((b) => b.format === format).length
-            return (
-              <div className="ws-format-stat" key={format}>
-                <div>
-                  <strong>{format}</strong>
-                  <span>{count}</span>
-                </div>
-                <progress value={count} max={Math.max(1, breakfasts.length)} />
+          <div className="ws-chart-layout">
+            <Panel
+              title="Rythme des publications"
+              description="Nombre de Breakfasts publiés dans les sept derniers jours."
+            >
+              <div
+                className="ws-bars"
+                role="img"
+                aria-label={dates
+                  .map(
+                    (d, i) =>
+                      `${d.toLocaleDateString('fr-FR')}: ${values[i]} publication`,
+                  )
+                  .join(', ')}
+              >
+                {dates.map((d, i) => (
+                  <div key={d.toISOString()}>
+                    <span>{values[i]}</span>
+                    <div>
+                      <i
+                        style={{
+                          height: `${Math.max(3, (values[i] / max) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <small>
+                      {d.toLocaleDateString('fr-FR', { weekday: 'short' })}
+                    </small>
+                  </div>
+                ))}
               </div>
-            )
-          })}
-          <LocalNote>
-            Les vues, le temps de lecture et les utilisateurs actifs seront
-            affichés lorsque leur mesure sera raccordée.
-          </LocalNote>
+            </Panel>
+            <Panel
+              title="Répartition des formats"
+              description="Les différentes façons de recevoir la Parole."
+            >
+              {['Vidéo + lecture', 'Vidéo', 'Lecture'].map((format) => {
+                const count = breakfasts.filter((b) => b.format === format).length
+                return (
+                  <div className="ws-format-stat" key={format}>
+                    <div>
+                      <strong>{format}</strong>
+                      <span>{count}</span>
+                    </div>
+                    <progress value={count} max={Math.max(1, breakfasts.length)} />
+                  </div>
+                )
+              })}
+              <LocalNote>
+                Consultez l’onglet « Analyse des pages » pour suivre la portée, les vues et l’engagement Facebook via Zernio.
+              </LocalNote>
+            </Panel>
+          </div>
+        </>
+      ) : preview ? (
+        <Panel
+          title="Analyse des pages Facebook"
+          description="Indicateurs collectés depuis votre page Facebook connectée à Zernio."
+        >
+          <EmptyState
+            title="Analyse en direct disponible en espace connecté"
+            description="Connectez-vous à l’administration réelle avec ZERNIO_API_KEY configuré pour consulter les vues, la portée, les abonnés et les publications Facebook."
+          />
         </Panel>
-      </div>
+      ) : (
+        <>
+          <div className="ws-list-toolbar">
+            <div className="ws-inline-fields">
+              <label className="ws-field-label" style={{ minWidth: 190 }}>
+                Période d’analyse
+                <select
+                  value={rangeDays}
+                  onChange={(e) => setRangeDays(e.target.value as '7' | '30' | '90')}
+                >
+                  <option value="7">7 derniers jours</option>
+                  <option value="30">30 derniers jours</option>
+                  <option value="90">89 derniers jours</option>
+                </select>
+              </label>
+            </div>
+            <Button
+              variant="secondary"
+              icon={RefreshCw}
+              disabled={analyticsLoading}
+              onClick={() => setReloadNonce((n) => n + 1)}
+            >
+              {analyticsLoading ? 'Chargement…' : 'Actualiser'}
+            </Button>
+          </div>
+
+          {analyticsError ? (
+            <Panel title="Analyse des pages Facebook">
+              <p className="ws-inline-alert" role="alert">{analyticsError}</p>
+            </Panel>
+          ) : analyticsLoading && !analytics ? (
+            <Panel title="Analyse des pages Facebook">
+              <p className="ws-muted" role="status">Récupération des statistiques Facebook depuis Zernio…</p>
+            </Panel>
+          ) : analytics && !analytics.analyticsAvailable ? (
+            <Panel
+              title={analytics.page?.name ? `Page : ${analytics.page.name}` : 'Analyse des pages Facebook'}
+              description={`Période : ${formatDate(analytics.dateRange.from, true)} – ${formatDate(analytics.dateRange.to, true)}`}
+            >
+              <EmptyState
+                title={
+                  analytics.unavailableReason === 'not_configured'
+                    ? 'Zernio non configuré'
+                    : analytics.unavailableReason === 'no_account'
+                      ? 'Aucune page Facebook connectée'
+                      : analytics.unavailableReason === 'addon_required'
+                        ? 'Module Analytics Zernio requis'
+                        : 'Analyse de page indisponible'
+                }
+                description={analytics.message || 'Vérifiez la configuration Zernio dans koinonia-api/.env.'}
+              >
+                <SectionLink to="/diffusion">Ouvrir Diffusion Facebook</SectionLink>
+              </EmptyState>
+            </Panel>
+          ) : analytics ? (
+            <>
+              <div className="ws-summary-strip">
+                <span className="ws-facebook-mark">f</span>
+                <div>
+                  <strong>
+                    {analytics.page?.name || analytics.account?.displayName || analytics.account?.username || 'Page Facebook'}
+                  </strong>
+                  <p>
+                    Du {formatDate(analytics.dateRange.from, true)} au {formatDate(analytics.dateRange.to, true)}
+                    {analytics.page?.category ? ` · ${analytics.page.category}` : ''}
+                  </p>
+                </div>
+                <Badge status="Connecté" />
+              </div>
+
+              <div className="ws-metrics stats">
+                {[
+                  ['Vues média', analytics.kpis.mediaViews.toLocaleString('fr-FR'), 'Impressions médias'],
+                  ['Portée unique', analytics.kpis.uniqueReach.toLocaleString('fr-FR'), 'Personnes atteintes'],
+                  ['Interactions', analytics.kpis.postEngagements.toLocaleString('fr-FR'), 'Réactions, commentaires, partages'],
+                  ['Vues vidéo', analytics.kpis.videoViews.toLocaleString('fr-FR'), 'Lectures vidéos'],
+                  [
+                    'Abonnés',
+                    analytics.kpis.followers.toLocaleString('fr-FR'),
+                    `+${analytics.kpis.followersGained} / -${analytics.kpis.followersLost} sur la période`,
+                  ],
+                  ['Vues de la page', analytics.kpis.pageViews.toLocaleString('fr-FR'), 'Visites sur la page'],
+                ].map(([label, value, hint]) => (
+                  <section className="ws-metric" key={String(label)}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                    <p>{hint}</p>
+                  </section>
+                ))}
+              </div>
+
+              <div className="ws-chart-layout">
+                <Panel
+                  title="Vues média quotidiennes"
+                  description="Évolution journalière sur la période sélectionnée."
+                >
+                  {mediaViewSeries.length ? (
+                    <div className="ws-bars" role="img" aria-label="Vues média quotidiennes Facebook">
+                      {mediaViewSeries.slice(-14).map((point) => (
+                        <div key={point.date}>
+                          <span>{point.value}</span>
+                          <div>
+                            <i
+                              style={{
+                                height: `${Math.max(3, (point.value / maxMediaViews) * 100)}%`,
+                              }}
+                            />
+                          </div>
+                          <small>{point.date.slice(5)}</small>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="Aucune série journalière disponible"
+                      description="Les données quotidiennes apparaîtront dès les premières impressions mesurées par Meta."
+                    />
+                  )}
+                </Panel>
+
+                <Panel
+                  title="Audience & répartition"
+                  description="Principaux pays et villes des abonnés Facebook."
+                >
+                  {analytics.demographics.countries.length ? (
+                    analytics.demographics.countries.slice(0, 6).map((c) => (
+                      <div className="ws-format-stat" key={c.dimension}>
+                        <div>
+                          <strong>{c.dimension}</strong>
+                          <span>{c.value.toLocaleString('fr-FR')}</span>
+                        </div>
+                        <progress
+                          value={c.value}
+                          max={Math.max(1, analytics.demographics.countries[0]?.value ?? 1)}
+                        />
+                      </div>
+                    ))
+                  ) : (
+                    <p className="ws-muted">
+                      Meta publie la répartition géographique à partir d’environ 100 abonnés sur la page.
+                    </p>
+                  )}
+                </Panel>
+              </div>
+
+              <Panel
+                title="Publications Facebook récentes"
+                description="Performances détaillées des publications mesurées par Zernio."
+              >
+                {analytics.posts.length ? (
+                  <div className="ws-table-wrap">
+                    <table className="ws-table">
+                      <thead>
+                        <tr>
+                          <th>Publication</th>
+                          <th>Vues / Imp.</th>
+                          <th>Portée</th>
+                          <th>Réactions</th>
+                          <th>Partages</th>
+                          <th>Lien</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.posts.map((post) => (
+                          <tr key={post.id}>
+                            <td>
+                              <strong>{post.content ? post.content.slice(0, 72) : 'Publication Facebook'}</strong>
+                              <small style={{ display: 'block' }}>
+                                {post.publishedAt ? formatDate(post.publishedAt.slice(0, 10), true) : 'Date inconnue'} · {post.mediaType}
+                              </small>
+                            </td>
+                            <td>{Math.max(post.impressions, post.views).toLocaleString('fr-FR')}</td>
+                            <td>{post.reach.toLocaleString('fr-FR')}</td>
+                            <td>{post.likes.toLocaleString('fr-FR')} · {post.comments} comm.</td>
+                            <td>{post.shares.toLocaleString('fr-FR')}</td>
+                            <td>
+                              {post.platformPostUrl ? (
+                                <a
+                                  href={post.platformPostUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="ws-inline-link"
+                                >
+                                  Ouvrir <ExternalLink size={14} />
+                                </a>
+                              ) : (
+                                <span className="ws-muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <EmptyState
+                    title="Aucune publication analysée sur la période"
+                    description="Dès qu’une publication Facebook est diffusée sur la période, ses performances apparaîtront ici."
+                  />
+                )}
+              </Panel>
+            </>
+          ) : null}
+        </>
+      )}
     </>
   )
 }
