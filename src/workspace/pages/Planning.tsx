@@ -49,7 +49,7 @@ export function Planning() {
         title="Programmation"
         description="Donnez un rythme à la vie de Koinonia."
       >
-        <WLink to="/breakfasts/nouveau" className="ws-button primary">
+        <WLink to={`/breakfasts/nouveau?date=${encodeURIComponent(selected)}`} className="ws-button primary">
           <Plus size={17} />
           Préparer une publication
         </WLink>
@@ -107,9 +107,9 @@ export function Planning() {
           </div>
           <div className="ws-calendar-grid">
             {days.map((d) => {
-              const entries = breakfasts.filter(
-                (b) => b.date === d.key && b.status !== 'Archivé',
-              )
+              const entries = breakfasts
+                .filter((b) => b.date === d.key && b.status !== 'Archivé')
+                .sort((a, b) => a.time.localeCompare(b.time))
               return (
                 <button
                   key={d.key}
@@ -140,7 +140,7 @@ export function Planning() {
             </span>
             <span>
               <i className="warning" />
-              Préparation locale
+              Programmé ou brouillon
             </span>
           </div>
         </Panel>

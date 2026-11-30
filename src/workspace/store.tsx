@@ -16,7 +16,10 @@ import {
 } from '../lib/communities-client'
 import { fetchAdminEvents, type AdminEvent } from '../lib/events-client'
 import { emptyData, exampleData } from './data'
-import { parseWorkspace, type Breakfast, type R2StorageStatus } from './model'
+import { compareBreakfastRecency, parseWorkspace, scheduledTimestampMs, type Breakfast, type R2StorageStatus } from './model'
+
+// Plafond inférieur au max 32 bits de setTimeout (~24,8 jours) pour supporter les programmations sur 1 mois+.
+const MAX_SCHEDULE_TIMER_MS = 6 * 60 * 60 * 1000
 
 export function WorkspaceProvider({
   children,
@@ -153,6 +156,29 @@ export function WorkspaceProvider({
     return () => clearTimeout(timer)
   }, [notice])
 
+  useEffect(() => {
+    if (preview) return
+    const nextDueMs = catalogue
+      .filter((item) => item.status === 'Programmé')
+      .map((item) => scheduledTimestampMs(item.date, item.time))
+      .filter((ms): ms is number => ms !== undefined)
+      .sort((a, b) => a - b)[0]
+    if (nextDueMs === undefined) return
+
+    const delay = Math.min(Math.max(nextDueMs - Date.now() + 1500, 1500), MAX_SCHEDULE_TIMER_MS)
+    const timer = setTimeout(() => setRevision((v) => v + 1), delay)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && nextDueMs <= Date.now()) {
+        setRevision((v) => v + 1)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [catalogue, preview])
+
   const log = (action: string, subject: string) =>
     setData((d) => ({
       ...d,
@@ -216,12 +242,14 @@ export function WorkspaceProvider({
     setEventRevision((v) => v + 1)
   }
 
-  const combinedBreakfasts = preview
-    ? data.breakfasts
-    : [
-        ...catalogue,
-        ...data.breakfasts.filter((local) => !catalogue.some((remote) => remote.id === local.id)),
-      ]
+  const combinedBreakfasts = [
+    ...(preview
+      ? data.breakfasts
+      : [
+          ...catalogue,
+          ...data.breakfasts.filter((local) => !catalogue.some((remote) => remote.id === local.id)),
+        ]),
+  ].sort(compareBreakfastRecency)
 
   return (
     <WorkspaceContext.Provider

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   ArrowLeft,
   BookOpen,
@@ -12,6 +12,7 @@ import {
   Send,
   Trash2,
   Video,
+  X,
 } from 'lucide-react'
 import {
   deleteAdminBreakfast,
@@ -24,7 +25,7 @@ import {
 import { useWorkspace } from '../context'
 import { MediaImage, MediaLibraryBrowser } from '../MediaLibraryBrowser'
 import type { LibraryMedia } from '../../lib/media-library-client'
-import { dayISO, validateBreakfast, type Breakfast, type PublicationStatus } from '../model'
+import { dayISO, formatDate, isValidCalendarDate, scheduledTimestampMs, timeNowISO, validateBreakfast, type Breakfast, type PublicationStatus } from '../model'
 import {
   Badge,
   Button,
@@ -61,6 +62,9 @@ export function Editor() {
 }
 
 function EditorForm({ original }: { original?: Breakfast }) {
+  const [searchParams] = useSearchParams()
+  const requestedDate = searchParams.get('date') ?? ''
+  const initialDate = isValidCalendarDate(requestedDate) ? requestedDate : dayISO()
   const {
     setData,
     preview,
@@ -83,8 +87,8 @@ function EditorForm({ original }: { original?: Breakfast }) {
           author: user.name,
           reference: '',
           scriptureText: '',
-          date: dayISO(),
-          time: '06:00',
+          date: initialDate,
+          time: timeNowISO(),
           status: 'Brouillon',
           format: 'Vidéo + lecture',
           image: '',
@@ -92,12 +96,15 @@ function EditorForm({ original }: { original?: Breakfast }) {
           source: preview ? 'local' : 'catalogue',
         },
   )
+  const [dateEdited, setDateEdited] = useState(false)
+  const [timeEdited, setTimeEdited] = useState(false)
   const [tab, setTab] = useState('Contenu'),
     [showPreview, setShowPreview] = useState(false),
     [error, setError] = useState(''),
     [dirty, setDirty] = useState(false),
     [saving, setSaving] = useState(false),
     [confirmDelete, setConfirmDelete] = useState(false)
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [picker, setPicker] = useState<'video' | 'pdf' | 'cover' | null>(null)
   const [mediaBusy, setMediaBusy] = useState(false)
@@ -119,6 +126,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
 
   const canSchedule = user.permissions.includes('breakfasts:schedule')
   const canPublish = user.permissions.includes('breakfasts:publish')
+  const isEditingPublished = original?.status === 'Publié'
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -131,6 +139,9 @@ function EditorForm({ original }: { original?: Breakfast }) {
   const patch = (data: Partial<Breakfast>) => {
     setDraft((d) => ({ ...d, ...data }))
     setDirty(true)
+    if (data.date !== undefined) setDateEdited(true)
+    if (data.time !== undefined) setTimeEdited(true)
+    if (data.date !== undefined || data.time !== undefined) setNowMs(Date.now())
   }
 
   async function submitWithStatus(e: FormEvent, targetStatus: PublicationStatus) {
@@ -143,8 +154,14 @@ function EditorForm({ original }: { original?: Breakfast }) {
       .map((tag) => tag.trim())
       .filter(Boolean)
 
+    const isFreshPublication = targetStatus === 'Publié' && (!original || original.status !== 'Publié')
+    const effectiveDate = isFreshPublication && !dateEdited ? dayISO() : draft.date
+    const effectiveTime = isFreshPublication && !timeEdited ? timeNowISO() : (draft.time || '06:00')
+
     const candidate: Breakfast = {
       ...draft,
+      date: effectiveDate,
+      time: effectiveTime,
       tags,
       status: targetStatus,
     }
@@ -167,10 +184,13 @@ function EditorForm({ original }: { original?: Breakfast }) {
     }
 
     if (preview) {
+      const stamp = new Date().toISOString()
       const localItem: Breakfast = {
         ...candidate,
         id: original?.source === 'catalogue' ? crypto.randomUUID() : draft.id,
         source: 'local',
+        createdAt: original?.createdAt ?? stamp,
+        updatedAt: stamp,
       }
       setData((d) => ({
         ...d,
@@ -211,31 +231,35 @@ function EditorForm({ original }: { original?: Breakfast }) {
           tags,
           format: formatToApi(draft.format),
           status: statusToApi(targetStatus),
-          publishedOn: draft.date || null,
-          publishTime: draft.time || '06:00',
+          publishedOn: effectiveDate || null,
+          publishTime: effectiveTime,
         },
         references,
       )
 
       upsertCatalogueItem(item)
       log(
-        targetStatus === 'Publié'
-          ? 'Breakfast publié'
-          : targetStatus === 'Programmé'
-            ? 'Breakfast programmé'
-            : original
-              ? 'Breakfast modifié'
-              : 'Breakfast créé',
+        isEditingPublished
+          ? 'Breakfast modifié'
+          : targetStatus === 'Publié'
+            ? 'Breakfast publié'
+            : targetStatus === 'Programmé'
+              ? 'Breakfast programmé'
+              : original
+                ? 'Breakfast modifié'
+                : 'Breakfast créé',
         item.title,
       )
       setDirty(false)
 
       const actionLabel =
-        targetStatus === 'Publié'
-          ? 'Breakfast publié dans l’application'
-          : targetStatus === 'Programmé'
-            ? 'Breakfast programmé dans Neon'
-            : 'Breakfast enregistré dans Neon'
+        isEditingPublished
+          ? 'Modifications enregistrées dans l’application'
+          : targetStatus === 'Publié'
+            ? 'Breakfast publié dans l’application'
+            : targetStatus === 'Programmé'
+              ? 'Breakfast programmé dans Neon'
+              : 'Breakfast enregistré dans Neon'
       toast(actionLabel)
       navigate('/breakfasts')
     } catch (err) {
@@ -294,25 +318,43 @@ function EditorForm({ original }: { original?: Breakfast }) {
         >
           {showPreview ? 'Revenir à l’édition' : 'Prévisualiser'}
         </Button>
-        <Button
-          variant="secondary"
-          icon={Save}
-          disabled={saving}
-          onClick={(e) => submitWithStatus(e, 'Brouillon')}
-        >
-          {saving ? 'Enregistrement…' : 'Enregistrer en brouillon'}
-        </Button>
+        {isEditingPublished ? (
+          <Button
+            variant="secondary"
+            icon={X}
+            disabled={saving}
+            onClick={() => {
+              setDirty(false)
+              navigate(preview ? '/breakfasts?apercu=1' : '/breakfasts')
+            }}
+          >
+            Annuler
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            icon={Save}
+            disabled={saving}
+            onClick={(e) => submitWithStatus(e, 'Brouillon')}
+          >
+            {saving
+              ? 'Enregistrement…'
+              : original?.status === 'Programmé'
+                ? 'Repasser en brouillon'
+                : 'Enregistrer en brouillon'}
+          </Button>
+        )}
         {canPublish && (
           <Button
-            icon={Send}
+            icon={isEditingPublished ? Save : Send}
             disabled={saving}
             onClick={(e) => submitWithStatus(e, 'Publié')}
           >
             {saving && video
               ? 'Compression & envoi…'
               : saving
-                ? 'Publication…'
-                : 'Publier maintenant'}
+                ? (isEditingPublished ? 'Enregistrement…' : 'Publication…')
+                : (isEditingPublished ? 'Enregistrer les modifications' : 'Publier maintenant')}
           </Button>
         )}
       </PageHeading>
@@ -523,15 +565,28 @@ function EditorForm({ original }: { original?: Breakfast }) {
                     <option>Lecture</option>
                   </select>
                 </label>
-                {canSchedule && (
-                  <Button
-                    variant="secondary"
-                    icon={CalendarDays}
-                    disabled={saving}
-                    onClick={(e) => submitWithStatus(e, 'Programmé')}
-                  >
-                    Programmer la publication
-                  </Button>
+                {canSchedule && !isEditingPublished && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      icon={CalendarDays}
+                      disabled={saving}
+                      onClick={(e) => submitWithStatus(e, 'Programmé')}
+                    >
+                      {original?.status === 'Programmé'
+                        ? 'Mettre à jour la programmation'
+                        : 'Programmer la publication'}
+                    </Button>
+                    <p className="ws-field-hint">
+                      {(() => {
+                        const targetMs = scheduledTimestampMs(draft.date, draft.time || '06:00')
+                        if (targetMs && targetMs > nowMs) {
+                          return `Publication automatique prévue le ${formatDate(draft.date, true)} à ${draft.time || '06:00'} (Douala, UTC+1).`
+                        }
+                        return 'Choisissez une date et une heure futures (même à 1 mois ou plus).'
+                      })()}
+                    </p>
+                  </>
                 )}
               </div>
             </Panel>

@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  compareBreakfastRecency,
   dayISO,
   exportCsv,
   formatDate,
   parseWorkspace,
+  timeNowISO,
   validateBreakfast,
 } from '../src/workspace/model.ts'
 
@@ -70,6 +72,15 @@ test('la programmation exige une date future et une heure valide', () => {
     validateBreakfast({ ...draft(), status: 'Programmé', time: '29:00' }),
     /invalide/,
   )
+  assert.match(
+    validateBreakfast({ ...draft(), status: 'Programmé', date: '2026-02-30' }),
+    /invalide/,
+  )
+  const oneMonthAhead = dayISO(new Date(Date.now() + 35 * 24 * 60 * 60 * 1000))
+  assert.equal(
+    validateBreakfast({ ...draft(), status: 'Programmé', date: oneMonthAhead, time: '07:15' }),
+    null,
+  )
 })
 test('les dates éditoriales suivent Douala à la frontière du jour UTC', () => {
   assert.equal(dayISO(new Date('2026-11-23T23:30:00Z')), '2026-11-24')
@@ -115,4 +126,23 @@ test('les textes saisis ne deviennent pas des formules dans les exports', () => 
   for (const value of ['=1+1', '+SUM(A1)', '-1+1', '@SUM(A1)', '   =1+1']) {
     assert.equal(exportCsv([[value]]), '\uFEFF"\'' + value + '"')
   }
+})
+test('deux publications le même jour placent la plus récente en premier (08:45 avant 08:40)', () => {
+  const sameDayEarly = { ...draft(), id: 'b-0840', date: '2026-11-30', time: '08:40', status: 'Publié' }
+  const sameDayLate = { ...draft(), id: 'b-0845', date: '2026-11-30', time: '08:45', status: 'Publié' }
+  const sameMinuteLatest = {
+    ...draft(),
+    id: 'b-0845-2',
+    date: '2026-11-30',
+    time: '08:45',
+    status: 'Publié',
+    updatedAt: '2026-11-30T07:45:40.000Z',
+  }
+  const sameMinuteOlder = {
+    ...sameDayLate,
+    updatedAt: '2026-11-30T07:45:10.000Z',
+  }
+  const sorted = [sameDayEarly, sameMinuteOlder, sameMinuteLatest].sort(compareBreakfastRecency)
+  assert.deepEqual(sorted.map((b) => b.id), ['b-0845-2', 'b-0845', 'b-0840'])
+  assert.match(timeNowISO(new Date('2026-11-30T07:45:00Z')), /^08:45$/)
 })

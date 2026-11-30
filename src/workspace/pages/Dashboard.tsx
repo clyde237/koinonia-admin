@@ -15,7 +15,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useWorkspace } from '../context'
-import { dayISO, exportCsv, formatDate } from '../model'
+import { compareBreakfastRecency, dayISO, exportCsv, formatDate } from '../model'
 import {
   Badge,
   Button,
@@ -39,7 +39,7 @@ export function Dashboard() {
     adminMemberships,
     communitiesLoading,
   } = useWorkspace()
-  const published = breakfasts.filter((b) => b.status === 'Publié')
+  const published = [...breakfasts.filter((b) => b.status === 'Publié')].sort(compareBreakfastRecency)
   const upcoming = breakfasts
     .filter((b) => b.status === 'Programmé')
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))

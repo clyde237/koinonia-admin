@@ -28,6 +28,8 @@ export type ApiAdminBreakfast = {
   videoSizeBytes?: number
   videoOriginalBytes?: number
   storage?: 'r2' | 'local'
+  createdAt?: string
+  updatedAt?: string
 }
 
 export type CompressionSummary = {
@@ -92,6 +94,8 @@ export function mapApiBreakfast(item: ApiAdminBreakfast): Breakfast {
     videoSizeBytes: item.videoSizeBytes ?? 0,
     videoOriginalBytes: item.videoOriginalBytes ?? 0,
     storage: item.storage,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
   }
 }
 
