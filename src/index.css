@@ -23,3 +23,12 @@ h2 { font-size: 1.25rem; margin: 0 0 .75rem; font-weight: 600; }
 h3 { font-size: 1rem; }
 p { line-height: 1.7; }
 ::selection { background: #dbece9; color: #2a364e; }
+.beta-badge {
+  flex: none;
+  padding: 0.25em 0.62em;
+  border-radius: 6px;
+  background: #dbece9;
+  color: #006b65;
+  font: 700 0.6875rem/1.4 Montserrat, sans-serif;
+  letter-spacing: 0.04em;
+}

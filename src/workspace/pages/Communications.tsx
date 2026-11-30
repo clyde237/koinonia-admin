@@ -1,9 +1,21 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   Bell,
+  Clock,
+  ExternalLink,
+  RefreshCw,
   Send,
   Smartphone,
 } from 'lucide-react'
+import {
+  fetchFacebookPublications,
+  fetchFacebookStatus,
+  formatBreakfastFacebookDraft,
+  publishFacebookPost,
+  selectFacebookPage,
+  type FacebookDiscoveryStatus,
+  type FacebookPublicationRecord,
+} from '../../lib/facebook-client'
 import { useWorkspace } from '../context'
 import { dayISO, formatDate } from '../model'
 import {
@@ -151,101 +163,418 @@ export function Notifications() {
   )
 }
 export function Facebook() {
-  const { breakfasts, toast } = useWorkspace()
-  const [selected, setSelected] = useState(''),
-    [message, setMessage] = useState('')
+  const { breakfasts, preview, toast, log } = useWorkspace()
+  const [selected, setSelected] = useState('')
+  const [message, setMessage] = useState('')
+  const [publishBothFormats, setPublishBothFormats] = useState(true)
+  const [scheduleEnabled, setScheduleEnabled] = useState(false)
+  const [scheduledDate, setScheduledDate] = useState(() => dayISO())
+  const [scheduledTime, setScheduledTime] = useState('06:30')
+
+  const [fbStatus, setFbStatus] = useState<FacebookDiscoveryStatus | null>(null)
+  const [publications, setPublications] = useState<FacebookPublicationRecord[]>([])
+  const [loading, setLoading] = useState(!preview)
+  const [statusError, setStatusError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [switchingPage, setSwitchingPage] = useState(false)
+
   const b = breakfasts.find((item) => item.id === selected)
+
+  useEffect(() => {
+    if (preview) return
+    const controller = new AbortController()
+    Promise.all([
+      fetchFacebookStatus(false, controller.signal),
+      fetchFacebookPublications(controller.signal),
+    ])
+      .then(([status, pubs]) => {
+        setFbStatus(status)
+        setPublications(pubs)
+        setStatusError('')
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setStatusError(err instanceof Error ? err.message : 'Impossible de joindre Zernio.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [preview])
+
+  async function refreshConnection(refreshPages = true) {
+    if (preview) return
+    setLoading(true)
+    setStatusError('')
+    try {
+      const [status, pubs] = await Promise.all([
+        fetchFacebookStatus(refreshPages),
+        fetchFacebookPublications(),
+      ])
+      setFbStatus(status)
+      setPublications(pubs)
+      toast(status.connected ? 'Connexion Zernio actualisée.' : 'Statut Facebook actualisé.')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Impossible de joindre Zernio.'
+      setStatusError(msg)
+      toast(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handlePageChange(nextPageId: string) {
+    if (!fbStatus?.selectedAccount || !nextPageId) return
+    setSwitchingPage(true)
+    try {
+      const saved = await selectFacebookPage(fbStatus.selectedAccount.accountId, nextPageId)
+      setFbStatus((prev) => prev ? {
+        ...prev,
+        selectedPageId: saved.pageId,
+        selectedPageName: saved.pageName,
+      } : prev)
+      toast(`Page Facebook sélectionnée : ${saved.pageName || saved.pageId}`)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Impossible de changer la page Facebook.')
+    } finally {
+      setSwitchingPage(false)
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (preview) {
+      toast('En mode aperçu, aucune publication réelle n’est envoyée vers Facebook.')
+      return
+    }
+    if (!fbStatus?.configured || !fbStatus.connected) {
+      toast('Connectez d’abord Zernio (ZERNIO_API_KEY) et votre page Facebook.')
+      return
+    }
+
+    const canSendDualBreakfast = Boolean(b && b.status === 'Publié' && b.format === 'Vidéo + lecture' && publishBothFormats)
+    if (!canSendDualBreakfast && !message.trim()) {
+      toast('Rédigez un message avant de publier sur Facebook.')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const scheduledFor = scheduleEnabled && !canSendDualBreakfast
+        ? `${scheduledDate}T${scheduledTime || '06:30'}:00`
+        : undefined
+      const result = await publishFacebookPost({
+        ...(canSendDualBreakfast ? { breakfastId: b!.id, publishBothFormats: true } : { content: message.trim() }),
+        ...(b && !canSendDualBreakfast ? { breakfastId: b.id } : {}),
+        ...(fbStatus.selectedPageId ? { pageId: fbStatus.selectedPageId } : {}),
+        ...(scheduledFor ? { scheduledFor } : {}),
+      })
+      setPublications((prev) => [
+        ...result.publications,
+        ...prev.filter((item) => !result.publications.some((created) => created.id === item.id)),
+      ])
+      log(
+        scheduledFor ? 'Publication Facebook programmée' : 'Publication Facebook envoyée',
+        b?.title || message.trim().slice(0, 60),
+      )
+      const okCount = result.publications.filter((p) => p.status === 'published' || p.status === 'scheduled').length
+      toast(
+        scheduledFor
+          ? 'Publication programmée sur Facebook via Zernio.'
+          : `${okCount} publication(s) diffusée(s) sur la page Facebook.`,
+      )
+      if (!b) setMessage('')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Échec de publication sur Facebook.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const pageLabel = preview
+    ? 'Koinonia Officiel (Aperçu)'
+    : fbStatus?.selectedPageName || fbStatus?.selectedAccount?.displayName || fbStatus?.selectedAccount?.username || 'Page Facebook'
+
+  const connectionBadge = preview
+    ? 'Aperçu'
+    : loading
+      ? 'Vérification…'
+      : fbStatus?.connected
+        ? 'Connecté'
+        : fbStatus?.configured
+          ? 'Page manquante'
+          : 'Non connecté'
+
+  const showDualCheckbox = Boolean(b && b.status === 'Publié' && b.format === 'Vidéo + lecture')
+
   return (
     <>
       <PageHeading
         title="Diffusion Facebook"
-        description="Préparez et partagez les Breakfasts sur votre page."
-      />
+        description="Publiez directement sur votre page Facebook connectée à Zernio et suivez vos diffusions."
+      >
+        {!preview && (
+          <Button
+            variant="secondary"
+            icon={RefreshCw}
+            disabled={loading}
+            onClick={() => { void refreshConnection(true) }}
+          >
+            Actualiser Zernio
+          </Button>
+        )}
+      </PageHeading>
+
       <div className="ws-summary-strip">
         <span className="ws-facebook-mark">f</span>
         <div>
-          <strong>Préparation des publications</strong>
-          <p>Aucune page Facebook n’est connectée à cet espace.</p>
+          <strong>
+            {fbStatus?.connected
+              ? `Page connectée : ${pageLabel}`
+              : fbStatus?.configured
+                ? 'Zernio configuré · Aucune page Facebook liée'
+                : 'Connexion Facebook via Zernio'}
+          </strong>
+          <p>
+            {preview
+              ? 'Mode aperçu actif. La connexion réelle utilise ZERNIO_API_KEY dans koinonia-api/.env.'
+              : statusError
+                ? statusError
+                : fbStatus?.connected
+                  ? 'Chaque Breakfast publié ou arrivé à échéance est diffusé automatiquement sur cette page dans ses formats disponibles.'
+                  : fbStatus?.configured
+                    ? 'Liez votre page Facebook depuis votre tableau de bord Zernio puis cliquez sur Actualiser.'
+                    : 'Ajoutez ZERNIO_API_KEY dans koinonia-api/.env puis redémarrez l’API pour activer la publication et l’analyse.'}
+          </p>
         </div>
-        <Badge status="Non connecté" />
+        <Badge status={connectionBadge} />
       </div>
-      <div className="ws-editor-grid">
-        <Panel title="Préparer une publication">
-          <form
-            className="ws-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              navigator.clipboard
-                .writeText(message)
-                .then(() => toast('Le texte de la publication a été copié.'))
-                .catch(() =>
-                  toast(
-                    'La copie est indisponible. Sélectionnez votre texte pour le copier.',
-                  ),
-                )
-            }}
-          >
-            <label>
-              Breakfast à partager
+
+      {!preview && fbStatus?.connected && fbStatus.pages.length > 0 && (
+        <Panel title="Page cible Facebook">
+          <div className="ws-fb-page-picker">
+            <label className="ws-field-label">
+              Page sélectionnée sur Zernio
               <select
-                value={selected}
-                onChange={(e) => {
-                  const item = breakfasts.find((b) => b.id === e.target.value)
-                  setSelected(e.target.value)
-                  setMessage(
-                    item
-                      ? `${item.title}\n\n${item.summary}\n\nRetrouvez votre Breakfast dans Koinonia.`
-                      : '',
-                  )
-                }}
-                required
+                value={fbStatus.selectedPageId ?? ''}
+                disabled={switchingPage}
+                onChange={(e) => { void handlePageChange(e.target.value) }}
               >
-                <option value="">Choisir un Breakfast</option>
-                {breakfasts.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
+                {fbStatus.pages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{typeof p.fanCount === 'number' ? ` · ${p.fanCount} abonnés` : ''}
                   </option>
                 ))}
               </select>
             </label>
-            <label>
-              Texte de la publication
-              <textarea
-                rows={7}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                required
-              />
+          </div>
+        </Panel>
+      )}
+
+      <div className="ws-editor-grid">
+        <Panel
+          title="Publier sur Facebook"
+          description="Rédigez une publication libre ou diffusez un Breakfast existant."
+        >
+          <form className="ws-form" onSubmit={handleSubmit}>
+            <label className="ws-field-label">
+              Breakfast associé (optionnel)
+              <select
+                value={selected}
+                onChange={(e) => {
+                  const id = e.target.value
+                  setSelected(id)
+                  const picked = breakfasts.find((item) => item.id === id)
+                  if (picked) {
+                    setMessage(formatBreakfastFacebookDraft(picked))
+                  }
+                }}
+              >
+                <option value="">Publication libre sans Breakfast</option>
+                {breakfasts.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title} ({item.format} · {item.status})
+                  </option>
+                ))}
+              </select>
             </label>
-            <LocalNote>
-              Copiez le texte, puis ouvrez Facebook et collez-le dans la publication de votre page.
-            </LocalNote>
-            <div className="ws-toolbar">
-              <Button type="submit">Copier le texte préparé</Button>
-              <a className="ws-button secondary" href="https://www.facebook.com/" target="_blank" rel="noreferrer">
-                Ouvrir Facebook
-              </a>
-            </div>
+
+            {showDualCheckbox && (
+              <label className="ws-switch-row" style={{ cursor: 'pointer' }}>
+                <div>
+                  <strong>Diffuser les deux formats (Vidéo + Lecture)</strong>
+                  <p>Publie automatiquement le post vidéo ET le post lecture/couverture sur la page.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={publishBothFormats}
+                  onChange={(e) => setPublishBothFormats(e.target.checked)}
+                />
+              </label>
+            )}
+
+            {(!showDualCheckbox || !publishBothFormats) && (
+              <>
+                <label className="ws-field-label">
+                  Message Facebook
+                  <textarea
+                    rows={6}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Partagez un Breakfast ou annoncez un temps fort de la communauté…"
+                  />
+                </label>
+
+                <label className="ws-switch-row" style={{ cursor: 'pointer' }}>
+                  <div>
+                    <strong>Programmer la publication Facebook</strong>
+                    <p>Sinon la publication part immédiatement (heure Douala, UTC+1).</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(e) => setScheduleEnabled(e.target.checked)}
+                  />
+                </label>
+
+                {scheduleEnabled && (
+                  <div className="ws-inline-fields">
+                    <label className="ws-field-label">
+                      Date
+                      <input
+                        type="date"
+                        value={scheduledDate}
+                        onChange={(e) => setScheduledDate(e.target.value)}
+                      />
+                    </label>
+                    <label className="ws-field-label">
+                      Heure (Douala)
+                      <input
+                        type="time"
+                        value={scheduledTime}
+                        onChange={(e) => setScheduledTime(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                )}
+              </>
+            )}
+
+            <Button
+              type="submit"
+              icon={scheduleEnabled && !(showDualCheckbox && publishBothFormats) ? Clock : Send}
+              disabled={submitting || (!preview && (!fbStatus?.configured || !fbStatus?.connected))}
+            >
+              {submitting
+                ? 'Diffusion en cours…'
+                : showDualCheckbox && publishBothFormats
+                  ? 'Diffuser les 2 formats sur Facebook'
+                  : scheduleEnabled
+                    ? 'Programmer sur Facebook'
+                    : 'Publier sur Facebook'}
+            </Button>
           </form>
         </Panel>
-        <Panel title="Aperçu du contenu">
-          {b ? (
-            <div className="ws-social-preview">
+
+        <Panel
+          title="Aperçu Facebook"
+          description="Rendu indicatif de la publication sur la page."
+        >
+          <div className="ws-social-preview">
+            <div>
+              <span className="ws-facebook-mark">f</span>
               <div>
-                <span className="ws-push-logo">K</span>
-                <strong>Koinonia</strong>
+                <strong>{pageLabel}</strong>
+                <small>Page Facebook · Via Zernio</small>
               </div>
-              <p>{message}</p>
-              <img src={b.image} alt={b.title} />
+            </div>
+            {(b?.coverImage || b?.image) && (
+              <img src={b.coverImage || b.image} alt={b.title} />
+            )}
+            <p>
+              {showDualCheckbox && publishBothFormats && b
+                ? `2 publications préparées :\n1) Vidéo : 🎥 ${b.title}\n2) Lecture${b.coverImage ? ' + couverture' : ''} : 🥐 ${b.title}`
+                : message || 'Sélectionnez un Breakfast ou écrivez votre message…'}
+            </p>
+          </div>
+        </Panel>
+      </div>
+
+      {!preview && (
+        <Panel
+          title="Historique des diffusions Facebook"
+          description="Suivi des publications manuelles, automatiques et programmées."
+        >
+          {publications.length ? (
+            <div className="ws-table-wrap">
+              <table className="ws-table">
+                <thead>
+                  <tr>
+                    <th>Contenu</th>
+                    <th>Format</th>
+                    <th>Statut</th>
+                    <th>Date</th>
+                    <th>Lien</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {publications.map((pub) => {
+                    const statusLabel =
+                      pub.status === 'published'
+                        ? 'Publié'
+                        : pub.status === 'scheduled'
+                          ? 'Programmé'
+                          : pub.status === 'failed'
+                            ? 'Erreur'
+                            : 'En attente'
+                    const kindLabel =
+                      pub.formatKind === 'video'
+                        ? 'Vidéo Breakfast'
+                        : pub.formatKind === 'reading'
+                          ? 'Lecture Breakfast'
+                          : 'Manuel'
+                    const dateIso = pub.publishedAt || pub.scheduledFor || pub.createdAt
+                    return (
+                      <tr key={pub.id}>
+                        <td>
+                          <strong>{pub.breakfastTitle || pub.content.slice(0, 72) || 'Publication Facebook'}</strong>
+                          {pub.errorMessage && (
+                            <small style={{ display: 'block', color: 'var(--ws-danger, #b42318)' }}>
+                              {pub.errorMessage}
+                            </small>
+                          )}
+                        </td>
+                        <td>{kindLabel}</td>
+                        <td><Badge status={statusLabel} /></td>
+                        <td>{formatDate(dateIso.slice(0, 10), true)}</td>
+                        <td>
+                          {pub.platformPostUrl ? (
+                            <a
+                              href={pub.platformPostUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="ws-inline-link"
+                            >
+                              Voir <ExternalLink size={14} />
+                            </a>
+                          ) : (
+                            <span className="ws-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <EmptyState
-              title="Choisissez une méditation"
-              description="Son aperçu apparaîtra ici."
+              title="Aucune diffusion enregistrée"
+              description="Vos publications directes, automatiques et programmées sur Facebook apparaîtront ici."
             />
           )}
         </Panel>
-      </div>
+      )}
     </>
   )
 }

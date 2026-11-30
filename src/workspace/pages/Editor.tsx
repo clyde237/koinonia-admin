@@ -217,7 +217,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
     setSaving(true)
     try {
       const references: BreakfastMediaSelection = Object.fromEntries(Object.entries(selection).map(([field, item]) => [field, item.key]))
-      const { item } = await saveAdminBreakfast(
+      const { item, facebookSummary } = await saveAdminBreakfast(
         original?.id,
         !original,
         {
@@ -252,14 +252,27 @@ function EditorForm({ original }: { original?: Breakfast }) {
       )
       setDirty(false)
 
-      const actionLabel =
-        isEditingPublished
-          ? 'Modifications enregistrées dans l’application'
-          : targetStatus === 'Publié'
-            ? 'Breakfast publié dans l’application'
-            : targetStatus === 'Programmé'
-              ? 'Breakfast programmé dans Neon'
-              : 'Breakfast enregistré dans Neon'
+      const publishedFbCount = facebookSummary?.publications.filter((p) => p.status === 'published').length ?? 0
+      const failedFbCount = facebookSummary?.publications.filter((p) => p.status === 'failed').length ?? 0
+      let actionLabel = isEditingPublished
+        ? 'Modifications enregistrées dans l’application'
+        : targetStatus === 'Publié'
+          ? 'Breakfast publié dans l’application'
+          : targetStatus === 'Programmé'
+            ? 'Breakfast programmé dans l’app et pour diffusion Facebook à l’échéance'
+            : 'Breakfast enregistré dans Neon'
+
+      if (targetStatus === 'Publié' && !isEditingPublished) {
+        if (publishedFbCount > 0 && failedFbCount === 0) {
+          actionLabel = `Breakfast publié sur l’application et sur Facebook (${publishedFbCount} format${publishedFbCount > 1 ? 's' : ''})`
+        } else if (publishedFbCount > 0 && failedFbCount > 0) {
+          actionLabel = 'Breakfast publié sur l’app · Diffusion Facebook partielle (vérifiez Diffusion Facebook)'
+        } else if (facebookSummary?.skippedReason === 'not_configured') {
+          actionLabel = 'Breakfast publié dans l’application (ajoutez ZERNIO_API_KEY pour diffuser sur Facebook)'
+        } else if (failedFbCount > 0 || facebookSummary?.message) {
+          actionLabel = `Breakfast publié dans l’app · Facebook en échec (${facebookSummary?.message || 'vérifiez Zernio'})`
+        }
+      }
       toast(actionLabel)
       navigate('/breakfasts')
     } catch (err) {

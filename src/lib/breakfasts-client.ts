@@ -1,4 +1,4 @@
-import { dayISO, type Breakfast, type PublicationStatus, type R2StorageStatus } from '../workspace/model.ts'
+import { dayISO, type Breakfast, type BreakfastFacebookPublication, type PublicationStatus, type R2StorageStatus } from '../workspace/model.ts'
 
 export type ApiBreakfastFormat = 'video' | 'text' | 'both'
 export type ApiBreakfastStatus = 'published' | 'scheduled' | 'draft' | 'archived'
@@ -30,6 +30,7 @@ export type ApiAdminBreakfast = {
   storage?: 'r2' | 'local'
   createdAt?: string
   updatedAt?: string
+  facebookPublications?: BreakfastFacebookPublication[]
 }
 
 export type CompressionSummary = {
@@ -96,6 +97,7 @@ export function mapApiBreakfast(item: ApiAdminBreakfast): Breakfast {
     storage: item.storage,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
+    ...(Array.isArray(item.facebookPublications) ? { facebookPublications: item.facebookPublications } : {}),
   }
 }
 
@@ -156,12 +158,19 @@ export type SaveBreakfastPayload = {
 
 export type BreakfastMediaSelection = { video?: string | null; pdf?: string | null; cover?: string | null }
 
+export type BreakfastFacebookSummary = {
+  attempted: boolean
+  skippedReason?: 'not_configured' | 'no_account' | 'already_published'
+  message?: string
+  publications: BreakfastFacebookPublication[]
+}
+
 export async function saveAdminBreakfast(
   breakfastId: string | undefined,
   isNew: boolean,
   payload: SaveBreakfastPayload,
   media?: BreakfastMediaSelection,
-): Promise<{ item: Breakfast; compression?: CompressionSummary }> {
+): Promise<{ item: Breakfast; compression?: CompressionSummary; facebookSummary?: BreakfastFacebookSummary }> {
   const url = isNew
     ? '/api/admin/breakfasts'
     : `/api/admin/breakfasts/${encodeURIComponent(breakfastId!)}`
@@ -173,10 +182,15 @@ export async function saveAdminBreakfast(
     signal: AbortSignal.timeout(240000),
   })
 
-  const res = await parseResponse<{ item: ApiAdminBreakfast; compression?: CompressionSummary }>(response)
+  const res = await parseResponse<{
+    item: ApiAdminBreakfast
+    compression?: CompressionSummary
+    facebookSummary?: BreakfastFacebookSummary
+  }>(response)
   return {
     item: mapApiBreakfast(res.item),
     compression: res.compression,
+    facebookSummary: res.facebookSummary,
   }
 }
 

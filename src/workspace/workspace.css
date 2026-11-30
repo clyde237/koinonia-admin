@@ -287,7 +287,7 @@
   font-size: 0.78rem;
   min-width: 0;
 }
-.ws-breadcrumb > span {
+.ws-breadcrumb > .ws-brand-name {
   color: #64756f;
 }
 .ws-breadcrumb > svg {
@@ -2201,6 +2201,23 @@
   width: 100%;
   border-radius: 7px;
 }
+.ws-fb-page-picker {
+  max-width: 440px;
+}
+.ws-fb-inline-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  color: var(--ws-muted);
+}
+.ws-inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.ws-inline-fields > * {
+  flex: 1 1 180px;
+}
 .ws-media-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2871,7 +2888,7 @@
   .ws-breadcrumb {
     gap: 6px;
   }
-  .ws-breadcrumb > span,
+  .ws-breadcrumb > .ws-brand-name,
   .ws-breadcrumb > svg {
     display: none;
   }

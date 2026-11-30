@@ -241,13 +241,10 @@ function App() {
 
       <section className="auth-panel">
         <div className="auth-content">
-          <img
-            className="brand"
-            src={logo}
-            alt="Koinonia"
-            width="244"
-            height="41"
-          />
+          <div className="auth-brand">
+            <img className="brand" src={logo} alt="Koinonia" width="244" height="41" />
+            <span className="beta-badge">BETA</span>
+          </div>
           {loading ? (
             <div className="restoring" role="status">
               <LoaderCircle className="spinner" size={22} />
