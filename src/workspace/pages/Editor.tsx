@@ -27,6 +27,7 @@ import { MediaImage, MediaLibraryBrowser } from '../MediaLibraryBrowser'
 import type { LibraryMedia } from '../../lib/media-library-client'
 import {
   DEFAULT_BREAKFAST_AUTHOR,
+  DEFAULT_BREAKFAST_TIME,
   dayISO,
   formatDate,
   isValidCalendarDate,
@@ -99,7 +100,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           reference: '',
           scriptureText: '',
           date: initialDate,
-          time: timeNowISO(),
+          time: DEFAULT_BREAKFAST_TIME,
           status: 'Brouillon',
           format: 'Vidéo + lecture',
           image: '',
@@ -167,7 +168,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
 
     const isFreshPublication = targetStatus === 'Publié' && (!original || original.status !== 'Publié')
     const effectiveDate = isFreshPublication && !dateEdited ? dayISO() : draft.date
-    const effectiveTime = isFreshPublication && !timeEdited ? timeNowISO() : (draft.time || '06:00')
+    const effectiveTime = isFreshPublication && !timeEdited ? timeNowISO() : (draft.time || DEFAULT_BREAKFAST_TIME)
 
     const candidate: Breakfast = {
       ...draft,
@@ -595,9 +596,10 @@ function EditorForm({ original }: { original?: Breakfast }) {
                     </Button>
                     <p className="ws-field-hint">
                       {(() => {
-                        const targetMs = scheduledTimestampMs(draft.date, draft.time || '06:00')
+                        const scheduledTime = draft.time || DEFAULT_BREAKFAST_TIME
+                        const targetMs = scheduledTimestampMs(draft.date, scheduledTime)
                         if (targetMs && targetMs > nowMs) {
-                          return `Publication automatique prévue le ${formatDate(draft.date, true)} à ${draft.time || '06:00'} (Douala, UTC+1).`
+                          return `Publication automatique prévue le ${formatDate(draft.date, true)} à ${scheduledTime} (Douala, UTC+1).`
                         }
                         return 'Choisissez une date et une heure futures (même à 1 mois ou plus).'
                       })()}
