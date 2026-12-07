@@ -185,6 +185,15 @@ export const formatDate = (value: string, long = false) => {
         ...(long ? { year: 'numeric' } : {}),
       }).format(date)
 }
+export const DEFAULT_BREAKFAST_AUTHOR = 'Pasteur Valery Tchamekwen'
+
+/**
+ * Returns a trimmed author name or falls back to the default Breakfast author.
+ */
+export function resolveBreakfastAuthor(author: string): string {
+  return author.trim() || DEFAULT_BREAKFAST_AUTHOR
+}
+
 export function validateBreakfast(
   item: Pick<Breakfast, 'title' | 'text' | 'date' | 'time' | 'status'>,
 ): string | null {

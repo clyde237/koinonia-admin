@@ -1,11 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import {
+  DEFAULT_BREAKFAST_AUTHOR,
   compareBreakfastRecency,
   dayISO,
   exportCsv,
   formatDate,
   parseWorkspace,
+  resolveBreakfastAuthor,
   timeNowISO,
   validateBreakfast,
 } from '../src/workspace/model.ts'
@@ -145,4 +149,17 @@ test('deux publications le même jour placent la plus récente en premier (08:45
   const sorted = [sameDayEarly, sameMinuteOlder, sameMinuteLatest].sort(compareBreakfastRecency)
   assert.deepEqual(sorted.map((b) => b.id), ['b-0845-2', 'b-0845', 'b-0840'])
   assert.match(timeNowISO(new Date('2026-11-30T07:45:00Z')), /^08:45$/)
+})
+test('l’auteur par défaut d’un Breakfast est Pasteur Valery Tchamekwen et le champ Verset biblique est retiré du formulaire', () => {
+  assert.equal(DEFAULT_BREAKFAST_AUTHOR, 'Pasteur Valery Tchamekwen')
+  assert.equal(resolveBreakfastAuthor(''), 'Pasteur Valery Tchamekwen')
+  assert.equal(resolveBreakfastAuthor('   '), 'Pasteur Valery Tchamekwen')
+  assert.equal(resolveBreakfastAuthor('  Pasteur Jean  '), 'Pasteur Jean')
+
+  const editorSource = fs.readFileSync(
+    path.join(import.meta.dirname, '../src/workspace/pages/Editor.tsx'),
+    'utf8',
+  )
+  assert.match(editorSource, /author:\s*DEFAULT_BREAKFAST_AUTHOR/)
+  assert.doesNotMatch(editorSource, /Verset biblique/)
 })
