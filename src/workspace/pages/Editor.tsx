@@ -25,7 +25,18 @@ import {
 import { useWorkspace } from '../context'
 import { MediaImage, MediaLibraryBrowser } from '../MediaLibraryBrowser'
 import type { LibraryMedia } from '../../lib/media-library-client'
-import { dayISO, formatDate, isValidCalendarDate, scheduledTimestampMs, timeNowISO, validateBreakfast, type Breakfast, type PublicationStatus } from '../model'
+import {
+  DEFAULT_BREAKFAST_AUTHOR,
+  dayISO,
+  formatDate,
+  isValidCalendarDate,
+  resolveBreakfastAuthor,
+  scheduledTimestampMs,
+  timeNowISO,
+  validateBreakfast,
+  type Breakfast,
+  type PublicationStatus,
+} from '../model'
 import {
   Badge,
   Button,
@@ -84,7 +95,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           summary: '',
           text: '',
           prayer: '',
-          author: user.name,
+          author: DEFAULT_BREAKFAST_AUTHOR,
           reference: '',
           scriptureText: '',
           date: initialDate,
@@ -160,6 +171,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
 
     const candidate: Breakfast = {
       ...draft,
+      author: resolveBreakfastAuthor(draft.author),
       date: effectiveDate,
       time: effectiveTime,
       tags,
@@ -225,7 +237,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           summary: draft.summary,
           text: draft.text,
           prayer: draft.prayer,
-          author: draft.author || user.name,
+          author: candidate.author,
           scriptureRef: draft.reference,
           scriptureText: draft.scriptureText,
           tags,
@@ -475,15 +487,6 @@ function EditorForm({ original }: { original?: Breakfast }) {
                     />
                   </label>
                 </div>
-                <label>
-                  Verset biblique (optionnel)
-                  <textarea
-                    rows={2}
-                    value={draft.scriptureText ?? ''}
-                    onChange={(e) => patch({ scriptureText: e.target.value })}
-                    placeholder="« Demeurez en moi, et je demeurerai en vous… »"
-                  />
-                </label>
                 <label>
                   Texte de la méditation
                   <textarea
