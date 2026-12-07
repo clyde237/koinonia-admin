@@ -186,6 +186,7 @@ export const formatDate = (value: string, long = false) => {
       }).format(date)
 }
 export const DEFAULT_BREAKFAST_AUTHOR = 'Pasteur Valery Tchamekwen'
+export const DEFAULT_BREAKFAST_TIME = '06:00'
 
 /**
  * Returns a trimmed author name or falls back to the default Breakfast author.

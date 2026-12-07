@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   DEFAULT_BREAKFAST_AUTHOR,
+  DEFAULT_BREAKFAST_TIME,
   compareBreakfastRecency,
   dayISO,
   exportCsv,
@@ -152,6 +153,7 @@ test('deux publications le même jour placent la plus récente en premier (08:45
 })
 test('l’auteur par défaut d’un Breakfast est Pasteur Valery Tchamekwen et le champ Verset biblique est retiré du formulaire', () => {
   assert.equal(DEFAULT_BREAKFAST_AUTHOR, 'Pasteur Valery Tchamekwen')
+  assert.equal(DEFAULT_BREAKFAST_TIME, '06:00')
   assert.equal(resolveBreakfastAuthor(''), 'Pasteur Valery Tchamekwen')
   assert.equal(resolveBreakfastAuthor('   '), 'Pasteur Valery Tchamekwen')
   assert.equal(resolveBreakfastAuthor('  Pasteur Jean  '), 'Pasteur Jean')
@@ -161,5 +163,6 @@ test('l’auteur par défaut d’un Breakfast est Pasteur Valery Tchamekwen et l
     'utf8',
   )
   assert.match(editorSource, /author:\s*DEFAULT_BREAKFAST_AUTHOR/)
+  assert.match(editorSource, /time:\s*DEFAULT_BREAKFAST_TIME/)
   assert.doesNotMatch(editorSource, /Verset biblique/)
 })
