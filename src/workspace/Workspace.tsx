@@ -38,6 +38,7 @@ import {
 } from './pages/Community'
 import { Facebook, Notifications } from './pages/Communications'
 import { Events } from './pages/Events'
+import { SuggestionDetail, Suggestions } from './pages/Suggestions'
 import { Bible, MediaLibrary } from './pages/Library'
 import {
   Activity,
@@ -81,7 +82,7 @@ function Shell({
   busy,
   error,
 }: Pick<Props, 'onLogout' | 'busy' | 'error'>) {
-  const { user, preview, data, breakfasts, adminMemberships, storageError } = useWorkspace()
+  const { user, preview, data, breakfasts, adminMemberships, adminSuggestions, storageError } = useWorkspace()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false),
     [searchOpen, setSearchOpen] = useState(false),
@@ -109,10 +110,13 @@ function Shell({
   const pendingMembershipsCount = preview
     ? data.memberships.filter((r) => r.status === 'En attente').length
     : adminMemberships.filter((r) => r.status === 'pending').length
+  const pendingSuggestionsCount = adminSuggestions.filter((s) => s.status === 'pending').length
   const label = location.pathname.startsWith('/breakfasts/')
     ? 'Rédaction du Breakfast'
-    : (allPages.find((p) => p.to === location.pathname)?.label ??
-      'Page introuvable')
+    : location.pathname.startsWith('/suggestions/')
+      ? 'Détail de la suggestion'
+      : (allPages.find((p) => p.to === location.pathname)?.label ??
+        'Page introuvable')
   const [today] = useState(() =>
     new Intl.DateTimeFormat('fr-FR', {
       day: 'numeric',
@@ -279,6 +283,9 @@ function Shell({
                     {item.to === '/adhesions' && !!pendingMembershipsCount && (
                       <small>{pendingMembershipsCount}</small>
                     )}
+                    {item.to === '/suggestions' && !!pendingSuggestionsCount && (
+                      <small>{pendingSuggestionsCount}</small>
+                    )}
                   </NavLink>
                 ))}
             </div>
@@ -418,6 +425,8 @@ function Shell({
             <Route path="/equipe" element={allowed(<Team />)} />
             <Route path="/parametres" element={allowed(<Settings />)} />
             <Route path="/journal" element={allowed(<Activity />)} />
+            <Route path="/suggestions" element={allowed(<Suggestions />)} />
+            <Route path="/suggestions/:id" element={allowed(<SuggestionDetail key={location.pathname} />)} />
             <Route path="/mon-compte" element={<Profile />} />
             <Route path="/aide" element={<Help />} />
             <Route path="/evolutions" element={<Roadmap />} />

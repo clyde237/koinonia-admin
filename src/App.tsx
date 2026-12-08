@@ -24,6 +24,7 @@ import {
   type AdminUser,
 } from './lib/auth'
 import { AdminWorkspace } from './workspace/Workspace'
+import { FeedbackPortal } from './pages/FeedbackPortal'
 import './App.css'
 
 function PasswordField({
@@ -54,11 +55,14 @@ function PasswordField({
 }
 
 function App() {
+  const isFeedbackPortal =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/retours'
   const isPreview =
     import.meta.env.DEV &&
     new URLSearchParams(window.location.search).get('apercu') === '1'
   const [admin, setAdmin] = useState<AdminUser>()
-  const [loading, setLoading] = useState(!isPreview)
+  const [loading, setLoading] = useState(!isPreview && !isFeedbackPortal)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
@@ -69,7 +73,7 @@ function App() {
   const submitting = useRef(false)
 
   useEffect(() => {
-    if (isPreview) return
+    if (isPreview || isFeedbackPortal) return
     let active = true
     async function restore() {
       try {
@@ -97,7 +101,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [isPreview])
+  }, [isPreview, isFeedbackPortal])
 
   useEffect(() => {
     const expired = () => {
@@ -178,6 +182,8 @@ function App() {
       setConfirmation('')
     })
   }
+
+  if (isFeedbackPortal) return <FeedbackPortal />
 
   if (isPreview)
     return (
@@ -393,6 +399,9 @@ function App() {
                 Utilisez les identifiants administrateur fournis par le
                 responsable. Cet accès est indépendant de votre compte mobile.
               </p>
+              <a className="auth-portal-link" href="/retours">
+                Signaler un problème ou proposer une amélioration (Portail Bêta)
+              </a>
             </>
           )}
         </div>
