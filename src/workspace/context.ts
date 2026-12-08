@@ -52,7 +52,7 @@ export type WorkspaceContextValue = {
   removeAdminSuggestion: (id: string) => void
   uploadTasks: UploadTask[]
   libraryRevision: number
-  enqueueMediaUploads: (files: File[], kind?: MediaKind) => Promise<UploadTask[]>
+  enqueueMediaUploads: (files: File[], kind?: MediaKind, folderId?: string | null) => Promise<UploadTask[]>
   cancelMediaUpload: (localId: string) => void
   dismissMediaUpload: (localId: string) => void
   clearFinishedUploads: () => void

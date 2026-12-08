@@ -69,6 +69,7 @@ export function useMediaUploadQueue({
     void importLibraryMediaWithProgress(file, {
       kind: task.kind,
       jobId: task.jobId,
+      folderId: task.folderId,
       signal: controller.signal,
       onProgress: (percent) => {
         setUploadTasks((prev) =>
@@ -199,7 +200,11 @@ export function useMediaUploadQueue({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [uploadTasks])
 
-  const enqueueMediaUploads = useCallback(async (files: File[], forcedKind?: MediaKind): Promise<UploadTask[]> => {
+  const enqueueMediaUploads = useCallback(async (
+    files: File[],
+    forcedKind?: MediaKind,
+    folderId?: string | null,
+  ): Promise<UploadTask[]> => {
     if (preview || !files.length) return []
     const created: UploadTask[] = []
 
@@ -211,6 +216,7 @@ export function useMediaUploadQueue({
           filename: file.name,
           kind,
           originalBytes: file.size,
+          folderId: folderId ?? null,
         })
         const task: UploadTask = {
           localId,
@@ -224,6 +230,7 @@ export function useMediaUploadQueue({
           stageLabel: 'En file d’attente…',
           jobId: job.id,
           serverStatus: job.status,
+          folderId: folderId ?? null,
         }
         filesRef.current.set(localId, file)
         created.push(task)

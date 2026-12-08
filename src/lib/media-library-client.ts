@@ -1,6 +1,13 @@
 import { parseResponse, type CompressionSummary } from './breakfasts-client.ts'
 
 export type MediaKind = 'image' | 'video' | 'pdf' | 'audio'
+export type MediaFolder = {
+  id: string
+  name: string
+  parentId: string | null
+  createdAt?: string
+  updatedAt?: string
+}
 export type LibraryMedia = {
   key: string
   name: string
@@ -10,6 +17,7 @@ export type LibraryMedia = {
   mime: string
   size: number
   modifiedAt?: string
+  folderId?: string | null
 }
 
 export type MediaJobStatus =
@@ -57,26 +65,90 @@ export function inferMediaKind(filename: string): MediaKind {
   return 'image'
 }
 
-export async function listLibraryMedia(signal: AbortSignal): Promise<LibraryMedia[]> {
+export async function fetchMediaCatalogue(signal: AbortSignal): Promise<{
+  items: LibraryMedia[]
+  folders: MediaFolder[]
+}> {
   const items = new Map<string, LibraryMedia>()
+  let folders: MediaFolder[] = []
   const cursors = new Set<string>()
   let cursor: string | undefined
   do {
     const params = cursor ? '?' + new URLSearchParams({ cursor }) : ''
     const response = await fetch('/api/admin/media' + params, { credentials: 'same-origin', signal })
-    const page = await parseResponse<{ items: LibraryMedia[]; nextCursor?: string }>(response)
+    const page = await parseResponse<{ items: LibraryMedia[]; folders?: MediaFolder[]; nextCursor?: string }>(response)
     if (!Array.isArray(page?.items)) throw new Error('La liste des médias reçue est invalide.')
     for (const item of page.items) items.set(item.key, item)
+    if (Array.isArray(page.folders)) folders = page.folders
     cursor = page.nextCursor
     if (cursor && cursors.has(cursor)) throw new Error('La liste des médias est incomplète.')
     if (cursor) cursors.add(cursor)
   } while (cursor)
-  return [...items.values()].sort((a, b) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? '') || a.name.localeCompare(b.name, 'fr'))
+  const sortedItems = [...items.values()].sort(
+    (a, b) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? '') || a.name.localeCompare(b.name, 'fr'),
+  )
+  const sortedFolders = [...folders].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }))
+  return { items: sortedItems, folders: sortedFolders }
 }
 
-export async function importLibraryMedia(file: File, kind?: MediaKind) {
+export async function listLibraryMedia(signal: AbortSignal): Promise<LibraryMedia[]> {
+  const { items } = await fetchMediaCatalogue(signal)
+  return items
+}
+
+export async function createMediaFolder(input: {
+  name: string
+  parentId?: string | null
+}): Promise<MediaFolder> {
+  const response = await fetch('/api/admin/media/folders', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: input.name, parentId: input.parentId ?? null }),
+  })
+  const payload = await parseResponse<{ folder: MediaFolder }>(response)
+  return payload.folder
+}
+
+export async function renameMediaFolder(
+  id: string,
+  patch: { name?: string; parentId?: string | null },
+): Promise<MediaFolder> {
+  const response = await fetch(`/api/admin/media/folders/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  const payload = await parseResponse<{ folder: MediaFolder }>(response)
+  return payload.folder
+}
+
+export async function deleteMediaFolder(id: string): Promise<{ deletedId: string; movedToParentId: string | null }> {
+  const response = await fetch(`/api/admin/media/folders/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  })
+  return parseResponse<{ deletedId: string; movedToParentId: string | null }>(response)
+}
+
+export async function moveMediaItems(keys: string[], folderId: string | null): Promise<{
+  movedCount: number
+  folderId: string | null
+}> {
+  const response = await fetch('/api/admin/media/move', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keys, folderId }),
+  })
+  return parseResponse<{ movedCount: number; folderId: string | null }>(response)
+}
+
+export async function importLibraryMedia(file: File, kind?: MediaKind, folderId?: string | null) {
   const params = new URLSearchParams({ filename: file.name })
   if (kind) params.set('kind', kind)
+  if (folderId) params.set('folderId', folderId)
   const response = await fetch('/api/admin/media?' + params, {
     method: 'POST', credentials: 'same-origin', body: file,
     headers: { 'Content-Type': 'application/octet-stream' },
@@ -89,6 +161,7 @@ export async function reserveMediaJob(input: {
   filename: string
   kind: MediaKind
   originalBytes: number
+  folderId?: string | null
 }): Promise<MediaJobRecord> {
   const response = await fetch('/api/admin/media/jobs', {
     method: 'POST',
@@ -136,6 +209,7 @@ export function importLibraryMediaWithProgress(
   options: {
     kind?: MediaKind
     jobId?: string
+    folderId?: string | null
     signal?: AbortSignal
     onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void
   } = {},
@@ -144,6 +218,7 @@ export function importLibraryMediaWithProgress(
     const params = new URLSearchParams({ filename: file.name, async: '1' })
     if (options.kind) params.set('kind', options.kind)
     if (options.jobId) params.set('jobId', options.jobId)
+    if (options.folderId) params.set('folderId', options.folderId)
 
     const xhr = new XMLHttpRequest()
     let settled = false
