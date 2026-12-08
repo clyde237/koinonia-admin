@@ -100,7 +100,7 @@ export function Breakfasts() {
       })
       upsertCatalogueItem(created)
       log('Brouillon dupliqué', created.title)
-      toast('Une copie brouillon a été créée dans Neon.')
+      toast('Une copie brouillon a été créée.')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Duplication impossible.')
     } finally {
@@ -141,7 +141,7 @@ export function Breakfasts() {
       })
       upsertCatalogueItem(updated)
       log('Breakfast archivé', item.title)
-      toast('Le Breakfast a été archivé dans Neon.')
+      toast('Le Breakfast a été archivé.')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Archivage impossible.')
     } finally {
@@ -217,8 +217,8 @@ export function Breakfasts() {
         >
           <HardDrive size={15} />
           {r2Status.configured
-            ? `Cloudflare R2 (${r2Status.bucket}) : ${formatFileSize(r2Status.totalBytes)} utilisés sur 10 Go (${r2Status.objectCount} fichier(s))`
-            : 'Cloudflare R2 indisponible. Configurez le stockage pour importer des médias.'}
+            ? `Stockage média : ${formatFileSize(r2Status.totalBytes)} utilisés sur 10 Go (${r2Status.objectCount} fichier(s))`
+            : 'Stockage média externe indisponible. Configurez le serveur pour importer des médias.'}
         </div>
       )}
 
@@ -376,6 +376,13 @@ export function Breakfasts() {
                   </td>
                   <td>
                     <Badge status={b.status} />
+                    {b.pendingVideoJob ? (
+                      <small className="ws-fb-inline-status">
+                        {b.pendingVideoJob.status === 'failed'
+                          ? `Vidéo en erreur : ${b.pendingVideoJob.errorMessage || 'à réimporter'}`
+                          : `Vidéo en traitement (${b.pendingVideoJob.progress}%)`}
+                      </small>
+                    ) : null}
                     {b.facebookPublications?.length ? (
                       <small className="ws-fb-inline-status">
                         {b.facebookPublications.every((p) => p.status === 'published')
@@ -486,7 +493,7 @@ export function Breakfasts() {
         title="Supprimer ce Breakfast ?"
         description={
           deleteTarget
-            ? `« ${deleteTarget.title} » sera retiré de Neon ainsi que ses médias sur Cloudflare R2.`
+            ? `« ${deleteTarget.title} » sera retiré définitivement (ses médias restent disponibles dans la médiathèque).`
             : ''
         }
       >

@@ -12,7 +12,7 @@ import {
 export function MediaLibrary() {
   return (
     <>
-      <PageHeading title="Médiathèque" description="Consultez et importez les images, vidéos, documents PDF et audios stockés sur Cloudflare R2." />
+      <PageHeading title="Médiathèque" description="Consultez et importez les images, vidéos, documents PDF et audios de l’espace de stockage." />
       <MediaLibraryBrowser />
     </>
   )

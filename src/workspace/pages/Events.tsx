@@ -80,7 +80,7 @@ function EventFormModal({
       const { item } = await importLibraryMedia(file, 'image')
       setImageSelection(item.key)
       setImagePreview(item.url)
-      toast('Affiche importée dans Cloudflare R2.')
+      toast('Affiche enregistrée dans la médiathèque.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import de l’affiche impossible.')
     } finally {
@@ -159,7 +159,7 @@ function EventFormModal({
                   disabled={uploadingImage || saving}
                   onClick={() => setLibraryOpen(true)}
                 >
-                  Médiathèque R2
+                  Médiathèque
                 </Button>
                 {imagePreview && (
                   <Button

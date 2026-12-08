@@ -413,14 +413,14 @@ export function Statistics() {
     <>
       <PageHeading
         title="Statistiques"
-        description="Suivez les contenus Koinonia et les performances de la page Facebook connectée à Zernio."
+        description="Suivez les contenus Koinonia et les performances de la page Facebook connectée."
       >
         <Badge
           status={
             preview
               ? 'Données de démonstration'
               : tab === 'pages'
-                ? (analytics?.connected ? 'Connecté' : 'Zernio')
+                ? (analytics?.connected ? 'Connecté' : 'Passerelle Facebook')
                 : 'Catalogue & espace connecté'
           }
         />
@@ -511,7 +511,7 @@ export function Statistics() {
                 )
               })}
               <LocalNote>
-                Consultez l’onglet « Analyse des pages » pour suivre la portée, les vues et l’engagement Facebook via Zernio.
+                Consultez l’onglet « Analyse des pages » pour suivre la portée, les vues et l’engagement de votre page Facebook.
               </LocalNote>
             </Panel>
           </div>
@@ -519,11 +519,11 @@ export function Statistics() {
       ) : preview ? (
         <Panel
           title="Analyse des pages Facebook"
-          description="Indicateurs collectés depuis votre page Facebook connectée à Zernio."
+          description="Indicateurs collectés depuis votre page Facebook connectée."
         >
           <EmptyState
             title="Analyse en direct disponible en espace connecté"
-            description="Connectez-vous à l’administration réelle avec ZERNIO_API_KEY configuré pour consulter les vues, la portée, les abonnés et les publications Facebook."
+            description="Connectez-vous à l’administration réelle avec le service Facebook configuré pour consulter les vues, la portée, les abonnés et les publications Facebook."
           />
         </Panel>
       ) : (
@@ -558,7 +558,7 @@ export function Statistics() {
             </Panel>
           ) : analyticsLoading && !analytics ? (
             <Panel title="Analyse des pages Facebook">
-              <p className="ws-muted" role="status">Récupération des statistiques Facebook depuis Zernio…</p>
+              <p className="ws-muted" role="status">Récupération des statistiques Facebook…</p>
             </Panel>
           ) : analytics && !analytics.analyticsAvailable ? (
             <Panel
@@ -568,14 +568,14 @@ export function Statistics() {
               <EmptyState
                 title={
                   analytics.unavailableReason === 'not_configured'
-                    ? 'Zernio non configuré'
+                    ? 'Service Facebook non configuré'
                     : analytics.unavailableReason === 'no_account'
                       ? 'Aucune page Facebook connectée'
                       : analytics.unavailableReason === 'addon_required'
-                        ? 'Module Analytics Zernio requis'
+                        ? 'Module Analytics requis'
                         : 'Analyse de page indisponible'
                 }
-                description={analytics.message || 'Vérifiez la configuration Zernio dans koinonia-api/.env.'}
+                description={analytics.message || 'Vérifiez la configuration du service de diffusion sur le serveur.'}
               >
                 <SectionLink to="/diffusion">Ouvrir Diffusion Facebook</SectionLink>
               </EmptyState>
@@ -673,7 +673,7 @@ export function Statistics() {
 
               <Panel
                 title="Publications Facebook récentes"
-                description="Performances détaillées des publications mesurées par Zernio."
+                description="Performances détaillées des publications Facebook."
               >
                 {analytics.posts.length ? (
                   <div className="ws-table-wrap">

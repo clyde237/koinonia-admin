@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, Film, Image, Music, Upload } from 'lucide-react'
 import { formatFileSize } from '../lib/breakfasts-client'
-import { importLibraryMedia, listLibraryMedia, mediaAccept, mediaLabels, type LibraryMedia, type MediaKind } from '../lib/media-library-client'
+import {
+  listLibraryMedia,
+  mediaAccept,
+  mediaLabels,
+  type LibraryMedia,
+  type MediaKind,
+} from '../lib/media-library-client'
+import { isUploadTaskActive, type UploadTask } from '../lib/upload-queue'
+import { MediaUploadProgressList } from './MediaUploadProgress'
 import { useWorkspace } from './context'
 import { formatDate } from './model'
 import { Button, EmptyState, SearchField } from './ui'
@@ -20,20 +28,30 @@ export function MediaImage({ src, alt = '', className, fallback }: {
     : <span className={`ws-media-placeholder ${className ?? ''}`} aria-hidden="true">{fallback ?? <Image size={19} />}</span>
 }
 
-export function MediaLibraryBrowser({ kind, onSelect, onUploadState }: {
+export function MediaLibraryBrowser({
+  kind,
+  onSelect,
+  onSelectPendingVideo,
+  selectedJobId,
+}: {
   kind?: MediaKind
   onSelect?: (item: LibraryMedia) => void
-  onUploadState?: (busy: boolean) => void
+  onSelectPendingVideo?: (task: UploadTask) => void
+  selectedJobId?: string
 }) {
-  const { preview, toast } = useWorkspace()
+  const {
+    preview,
+    uploadTasks,
+    libraryRevision,
+    enqueueMediaUploads,
+    cancelMediaUpload,
+    dismissMediaUpload,
+  } = useWorkspace()
   const input = useRef<HTMLInputElement>(null)
-  const uploading = useRef(false)
   const [items, setItems] = useState<LibraryMedia[]>([])
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<MediaKind | ''>(kind ?? '')
-  const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
-  const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(!preview)
   const [revision, setRevision] = useState(0)
 
@@ -48,7 +66,7 @@ export function MediaLibraryBrowser({ kind, onSelect, onUploadState }: {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [preview, revision])
+  }, [preview, revision, libraryRevision])
 
   const activeKind = kind ?? category
   const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr')
@@ -59,58 +77,82 @@ export function MediaLibraryBrowser({ kind, onSelect, onUploadState }: {
     (normalize(item.name).includes(query) || normalize(item.key).includes(query)),
   )
 
-  async function upload(file: File | undefined) {
-    if (!file || uploading.current || preview) return
-    uploading.current = true
-    setError('')
-    setBusy(true)
-    onUploadState?.(true)
-    try {
-      const { item, compression } = await importLibraryMedia(file, kind)
-      setSearch('')
-      setCategory(kind ?? item.kind)
-      setItems(current => [item, ...current.filter(previous => previous.key !== item.key)])
-      toast(compression
-        ? `Vidéo et miniature ajoutées à la médiathèque (${formatFileSize(item.size)}).`
-        : `« ${item.name} » ajouté à la médiathèque.`)
-      if (kind) onSelect?.(item)
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'Import impossible.')
-    } finally {
-      uploading.current = false
-      setBusy(false)
-      onUploadState?.(false)
+  const relevantTasks = uploadTasks.filter((task) => !kind || task.kind === kind)
+  const hasActiveTasks = relevantTasks.some(isUploadTaskActive)
+
+  async function uploadMultiple(fileList: FileList | null) {
+    if (!fileList?.length || preview) return
+    const files = Array.from(fileList)
+    const created = await enqueueMediaUploads(files, kind)
+    setSearch('')
+    if (kind === 'video' && created[0]?.jobId && onSelectPendingVideo) {
+      onSelectPendingVideo(created[0])
+    } else if (!kind && created[0]) {
+      setCategory(created[0].kind)
     }
   }
 
-  return <div className="ws-library-browser" aria-busy={busy || loading}>
+  return <div className="ws-library-browser" aria-busy={loading}>
     <div className="ws-list-toolbar ws-library-toolbar">
       <SearchField value={search} onChange={setSearch} placeholder="Rechercher un fichier…" />
       {!kind && <select className="ws-select" value={category} onChange={event => setCategory(event.target.value as MediaKind | '')} aria-label="Catégorie de médias">
         <option value="">Tous les fichiers</option>
         {Object.entries(mediaLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select>}
-      <input ref={input} type="file" aria-label="Fichier de la machine" accept={kind ? mediaAccept[kind] : Object.values(mediaAccept).join(',')} hidden
+      <input
+        ref={input}
+        type="file"
+        multiple
+        aria-label="Fichiers de la machine"
+        accept={kind ? mediaAccept[kind] : Object.values(mediaAccept).join(',')}
+        hidden
         onChange={event => {
-          const file = event.currentTarget.files?.[0]
-          event.currentTarget.value = ''
-          void upload(file)
+          const files = event.currentTarget.files
+          void uploadMultiple(files).finally(() => {
+            event.target.value = ''
+          })
         }}
       />
-      <Button icon={Upload} disabled={busy || loading || preview} onClick={() => input.current?.click()}>
-        {busy ? 'Import en cours…' : 'Importer depuis la machine'}
+      <Button icon={Upload} disabled={preview} onClick={() => input.current?.click()}>
+        {hasActiveTasks ? 'Ajouter d’autres fichiers' : 'Importer depuis la machine'}
       </Button>
     </div>
-    {busy && <p role="status" className="ws-field-hint">Envoi vers Cloudflare R2. Le traitement d’une vidéo peut prendre quelques minutes.</p>}
-    {preview && <p className="ws-field-hint">Connectez-vous pour consulter et importer les fichiers de votre médiathèque R2.</p>}
-    {error && <p className="ws-inline-alert" role="alert">{error}</p>}
+
+    {relevantTasks.length > 0 && (
+      <div className="ws-library-uploads">
+        <p className="ws-field-hint" style={{ marginBottom: 8 }}>
+          {kind === 'video'
+            ? 'Les imports continuent en arrière-plan même si vous fermez cette fenêtre ou changez de page. Vous pouvez utiliser une vidéo en cours dès maintenant.'
+            : 'Les imports continuent en arrière-plan même si vous changez de page.'}
+        </p>
+        <MediaUploadProgressList
+          tasks={relevantTasks}
+          onCancel={cancelMediaUpload}
+          onDismiss={dismissMediaUpload}
+          selectedJobId={selectedJobId}
+          onUseTask={
+            kind === 'video'
+              ? (task) => {
+                  if (task.phase === 'completed' && task.item) {
+                    onSelect?.(task.item)
+                  } else if (onSelectPendingVideo) {
+                    onSelectPendingVideo(task)
+                  }
+                }
+              : undefined
+          }
+        />
+      </div>
+    )}
+
+    {preview && <p className="ws-field-hint">Connectez-vous pour consulter et importer des fichiers dans votre médiathèque.</p>}
     {loadError && <div className="ws-inline-alert" role="alert">{loadError} <Button variant="secondary" onClick={() => {
       setLoadError('')
       setLoading(true)
       setRevision(value => value + 1)
     }}>Réessayer</Button></div>}
     {loading && <p className="ws-loading" role="status">Chargement des médias…</p>}
-    {!loading && !loadError && !shown.length && !preview && <EmptyState title="Aucun fichier trouvé" description="Modifiez la recherche ou importez un fichier depuis votre machine." />}
+    {!loading && !loadError && !shown.length && !preview && <EmptyState title="Aucun fichier trouvé" description="Modifiez la recherche ou importez un ou plusieurs fichiers depuis votre machine." />}
     <div className="ws-media-grid">
       {shown.map(item => {
         const Icon = icons[item.kind]
@@ -124,7 +166,7 @@ export function MediaLibraryBrowser({ kind, onSelect, onUploadState }: {
           <small>{formatFileSize(item.size)}{item.modifiedAt ? ' · ' + formatDate(item.modifiedAt) : ''}</small>
         </>
         return kind
-          ? <button {...attributes} key={item.key} type="button" disabled={busy} onClick={() => onSelect?.(item)}>{content}</button>
+          ? <button {...attributes} key={item.key} type="button" onClick={() => onSelect?.(item)}>{content}</button>
           : <a {...attributes} key={item.key} href={item.url} target="_blank" rel="noreferrer">{content}</a>
       })}
     </div>

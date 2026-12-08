@@ -110,7 +110,7 @@ export function Dashboard() {
             value: activeCommunitiesCount,
             sub: preview
               ? 'Exemples de communautés'
-              : 'Communautés actives sur Neon',
+              : 'Communautés actives',
             icon: UsersRound,
             trend: 'Grandir ensemble',
           },

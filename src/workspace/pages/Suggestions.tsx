@@ -610,7 +610,7 @@ export function SuggestionDetail() {
         open={confirmDelete}
         onClose={() => !busy && setConfirmDelete(false)}
         title="Supprimer définitivement cette suggestion ?"
-        description={`#${item.referenceCode} et son image associée sur Cloudflare R2 seront définitivement supprimées.`}
+        description={`#${item.referenceCode} et son image associée seront définitivement supprimées.`}
       >
         <div className="ws-modal-actions">
           <Button variant="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>

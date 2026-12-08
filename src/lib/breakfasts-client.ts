@@ -1,4 +1,11 @@
-import { dayISO, type Breakfast, type BreakfastFacebookPublication, type PublicationStatus, type R2StorageStatus } from '../workspace/model.ts'
+import {
+  dayISO,
+  type Breakfast,
+  type BreakfastFacebookPublication,
+  type PendingVideoJob,
+  type PublicationStatus,
+  type R2StorageStatus,
+} from '../workspace/model.ts'
 
 export type ApiBreakfastFormat = 'video' | 'text' | 'both'
 export type ApiBreakfastStatus = 'published' | 'scheduled' | 'draft' | 'archived'
@@ -30,6 +37,7 @@ export type ApiAdminBreakfast = {
   storage?: 'r2' | 'local'
   createdAt?: string
   updatedAt?: string
+  pendingVideoJob?: PendingVideoJob
   facebookPublications?: BreakfastFacebookPublication[]
 }
 
@@ -97,6 +105,7 @@ export function mapApiBreakfast(item: ApiAdminBreakfast): Breakfast {
     storage: item.storage,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
+    ...(item.pendingVideoJob ? { pendingVideoJob: item.pendingVideoJob } : {}),
     ...(Array.isArray(item.facebookPublications) ? { facebookPublications: item.facebookPublications } : {}),
   }
 }
@@ -170,6 +179,7 @@ export async function saveAdminBreakfast(
   isNew: boolean,
   payload: SaveBreakfastPayload,
   media?: BreakfastMediaSelection,
+  videoJobId?: string | null,
 ): Promise<{ item: Breakfast; compression?: CompressionSummary; facebookSummary?: BreakfastFacebookSummary }> {
   const url = isNew
     ? '/api/admin/breakfasts'
@@ -178,7 +188,11 @@ export async function saveAdminBreakfast(
     method: isNew ? 'POST' : 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...payload, media }),
+    body: JSON.stringify({
+      ...payload,
+      media,
+      ...(videoJobId !== undefined ? { videoJobId } : {}),
+    }),
     signal: AbortSignal.timeout(240000),
   })
 
