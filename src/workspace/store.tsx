@@ -1,5 +1,5 @@
 import { WorkspaceContext } from './context'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { AdminUser } from '../lib/auth'
 import {
   fetchAdminBreakfasts,
@@ -15,7 +15,35 @@ import {
   type PlatformMemberStatus,
 } from '../lib/communities-client'
 import { fetchAdminEvents, type AdminEvent } from '../lib/events-client'
+import { fetchAdminSuggestions, type AdminSuggestion } from '../lib/suggestions-client'
 import { emptyData, exampleData } from './data'
+
+const previewSuggestions: AdminSuggestion[] = [
+  {
+    id: 'sug-preview-1',
+    referenceCode: 'SUG-BETA01',
+    target: 'app',
+    kind: 'bug',
+    description: 'Sur Android, le chargement du Breakfast met parfois 2 secondes avant d’afficher le lecteur vidéo.',
+    proposedSolution: 'Afficher une animation ou précharger la miniature en priorité.',
+    hasImage: false,
+    status: 'pending',
+    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+  },
+  {
+    id: 'sug-preview-2',
+    referenceCode: 'SUG-BETA02',
+    target: 'admin',
+    kind: 'improvement',
+    description: 'Ajouter une heure par défaut à 06h00 lors de la programmation d’un Breakfast.',
+    proposedSolution: '',
+    hasImage: false,
+    status: 'done',
+    createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+    resolvedAt: new Date(Date.now() - 7_200_000).toISOString(),
+    resolvedBy: 'preview',
+  },
+]
 import { compareBreakfastRecency, parseWorkspace, scheduledTimestampMs, type Breakfast, type R2StorageStatus } from './model'
 
 // Plafond inférieur au max 32 bits de setTimeout (~24,8 jours) pour supporter les programmations sur 1 mois+.
@@ -58,6 +86,14 @@ export function WorkspaceProvider({
   const [eventsLoading, setEventsLoading] = useState(!preview)
   const [eventsError, setEventsError] = useState('')
   const [eventRevision, setEventRevision] = useState(0)
+  const [adminSuggestions, setAdminSuggestions] = useState<AdminSuggestion[]>(() =>
+    preview ? previewSuggestions : [],
+  )
+  const [suggestionsLoading, setSuggestionsLoading] = useState(
+    !preview && user.permissions.includes('admins:manage'),
+  )
+  const [suggestionsError, setSuggestionsError] = useState('')
+  const [suggestionRevision, setSuggestionRevision] = useState(0)
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
@@ -151,6 +187,27 @@ export function WorkspaceProvider({
   }, [preview, eventRevision, user.permissions])
 
   useEffect(() => {
+    if (preview || !user.permissions.includes('admins:manage')) return
+    const controller = new AbortController()
+    // oxlint-disable-next-line react/set-state-in-effect
+    setSuggestionsLoading(true)
+    setSuggestionsError('')
+
+    void fetchAdminSuggestions(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setAdminSuggestions(items)
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setSuggestionsError(error.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSuggestionsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [preview, suggestionRevision, user.permissions])
+
+  useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 5500)
     return () => clearTimeout(timer)
@@ -242,6 +299,14 @@ export function WorkspaceProvider({
     setEventRevision((v) => v + 1)
   }
 
+  const upsertAdminSuggestion = useCallback((item: AdminSuggestion) => {
+    setAdminSuggestions((prev) => [item, ...prev.filter((s) => s.id !== item.id)])
+  }, [])
+
+  const removeAdminSuggestion = useCallback((id: string) => {
+    setAdminSuggestions((prev) => prev.filter((s) => s.id !== id))
+  }, [])
+
   const combinedBreakfasts = [
     ...(preview
       ? data.breakfasts
@@ -281,6 +346,12 @@ export function WorkspaceProvider({
         reloadEvents: () => setEventRevision((v) => v + 1),
         upsertAdminEvent,
         removeAdminEvent,
+        adminSuggestions,
+        suggestionsLoading,
+        suggestionsError,
+        reloadSuggestions: () => setSuggestionRevision((v) => v + 1),
+        upsertAdminSuggestion,
+        removeAdminSuggestion,
         toast: (message) => {
           if (data.settings.notifications) setNotice(message)
         },

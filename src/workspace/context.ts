@@ -12,6 +12,7 @@ import type {
   PlatformMemberStatus,
 } from '../lib/communities-client'
 import type { AdminEvent } from '../lib/events-client'
+import type { AdminSuggestion } from '../lib/suggestions-client'
 import type { Breakfast, R2StorageStatus, WorkspaceData } from './model'
 export type WorkspaceContextValue = {
   data: WorkspaceData
@@ -41,6 +42,12 @@ export type WorkspaceContextValue = {
   reloadEvents: () => void
   upsertAdminEvent: (item: AdminEvent) => void
   removeAdminEvent: (id: string) => void
+  adminSuggestions: AdminSuggestion[]
+  suggestionsLoading: boolean
+  suggestionsError: string
+  reloadSuggestions: () => void
+  upsertAdminSuggestion: (item: AdminSuggestion) => void
+  removeAdminSuggestion: (id: string) => void
   toast: (message: string) => void
   log: (action: string, subject: string) => void
   storageError: boolean
