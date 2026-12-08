@@ -24,6 +24,7 @@ export type UploadTask = {
   jobId?: string
   serverStatus?: MediaJobStatus
   item?: LibraryMedia
+  folderId?: string | null
   compression?: CompressionSummary
   error?: string
 }
