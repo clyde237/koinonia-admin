@@ -12,12 +12,49 @@ export type LibraryMedia = {
   modifiedAt?: string
 }
 
+export type MediaJobStatus =
+  | 'queued'
+  | 'compressing'
+  | 'extracting_audio'
+  | 'extracting_thumbnail'
+  | 'uploading'
+  | 'completed'
+  | 'failed'
+
+export type MediaJobRecord = {
+  id: string
+  kind: MediaKind
+  filename: string
+  status: MediaJobStatus
+  stageLabel: string
+  progress: number
+  mediaKey?: string
+  audioKey?: string
+  thumbnailKey?: string
+  durationSeconds: number
+  originalBytes: number
+  compressedBytes: number
+  errorMessage?: string
+  item?: LibraryMedia
+  compression?: CompressionSummary
+  createdAt: string
+  updatedAt: string
+}
+
 export const mediaLabels: Record<MediaKind, string> = {
   image: 'Images', video: 'Vidéos', pdf: 'Documents PDF', audio: 'Audios',
 }
 
 export const mediaAccept: Record<MediaKind, string> = {
   image: '.jpg,.jpeg,.png,.webp', video: '.mp4,.mov,.webm,.m4v', pdf: '.pdf', audio: '.mp3',
+}
+
+export function inferMediaKind(filename: string): MediaKind {
+  const ext = filename.split('.').pop()?.toLowerCase() ?? ''
+  if (['mp4', 'mov', 'webm', 'm4v'].includes(ext)) return 'video'
+  if (ext === 'pdf') return 'pdf'
+  if (ext === 'mp3') return 'audio'
+  return 'image'
 }
 
 export async function listLibraryMedia(signal: AbortSignal): Promise<LibraryMedia[]> {
@@ -46,4 +83,132 @@ export async function importLibraryMedia(file: File, kind?: MediaKind) {
     signal: AbortSignal.timeout(600000),
   })
   return parseResponse<{ item: LibraryMedia; compression?: CompressionSummary }>(response)
+}
+
+export async function reserveMediaJob(input: {
+  filename: string
+  kind: MediaKind
+  originalBytes: number
+}): Promise<MediaJobRecord> {
+  const response = await fetch('/api/admin/media/jobs', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const payload = await parseResponse<{ job: MediaJobRecord }>(response)
+  return payload.job
+}
+
+export async function markMediaJobFailed(id: string, message?: string): Promise<void> {
+  await fetch(`/api/admin/media/jobs/${encodeURIComponent(id)}/fail`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  }).catch(() => {})
+}
+
+export async function fetchMediaJob(id: string, signal?: AbortSignal): Promise<MediaJobRecord> {
+  const response = await fetch(`/api/admin/media/jobs/${encodeURIComponent(id)}`, {
+    credentials: 'same-origin',
+    signal,
+  })
+  const payload = await parseResponse<{ job: MediaJobRecord }>(response)
+  return payload.job
+}
+
+export async function fetchMediaJobs(signal?: AbortSignal): Promise<MediaJobRecord[]> {
+  const response = await fetch('/api/admin/media/jobs', {
+    credentials: 'same-origin',
+    signal,
+  })
+  const payload = await parseResponse<{ jobs: MediaJobRecord[] }>(response)
+  return Array.isArray(payload?.jobs) ? payload.jobs : []
+}
+
+/**
+ * Streams a media file via XMLHttpRequest to expose real-time 0–100% network upload progress
+ * and creates/attaches an asynchronous server processing job.
+ */
+export function importLibraryMediaWithProgress(
+  file: File,
+  options: {
+    kind?: MediaKind
+    jobId?: string
+    signal?: AbortSignal
+    onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void
+  } = {},
+): Promise<{ job: MediaJobRecord }> {
+  return new Promise((resolve, reject) => {
+    const params = new URLSearchParams({ filename: file.name, async: '1' })
+    if (options.kind) params.set('kind', options.kind)
+    if (options.jobId) params.set('jobId', options.jobId)
+
+    const xhr = new XMLHttpRequest()
+    let settled = false
+
+    const cleanup = () => {
+      options.signal?.removeEventListener('abort', handleAbort)
+    }
+    const handleAbort = () => {
+      if (settled) return
+      xhr.abort()
+    }
+
+    if (options.signal?.aborted) {
+      reject(new DOMException('Import annulé.', 'AbortError'))
+      return
+    }
+    options.signal?.addEventListener('abort', handleAbort, { once: true })
+
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) return
+      const pct = Math.min(100, Math.max(0, Math.round((event.loaded / event.total) * 100)))
+      options.onProgress?.(pct, event.loaded, event.total)
+    }
+
+    xhr.onload = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      let payload: Record<string, unknown> | null = null
+      try {
+        payload = xhr.responseText ? (JSON.parse(xhr.responseText) as Record<string, unknown>) : null
+      } catch {
+        payload = null
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && payload?.job) {
+        resolve({ job: payload.job as MediaJobRecord })
+        return
+      }
+      if (xhr.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('koinonia:admin-session-expired'))
+      }
+      const msg =
+        (typeof payload?.error === 'string' && payload.error) ||
+        (typeof payload?.message === 'string' && payload.message) ||
+        'Impossible d’importer ce fichier sur le serveur.'
+      reject(new Error(msg))
+    }
+
+    xhr.onerror = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new Error('Connexion interrompue pendant l’envoi du fichier.'))
+    }
+
+    xhr.onabort = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(new DOMException('Import annulé.', 'AbortError'))
+    }
+
+    xhr.open('POST', `/api/admin/media?${params.toString()}`, true)
+    xhr.withCredentials = true
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.send(file)
+  })
 }

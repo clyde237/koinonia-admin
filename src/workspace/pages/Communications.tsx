@@ -194,7 +194,7 @@ export function Facebook() {
       })
       .catch((err) => {
         if (controller.signal.aborted) return
-        setStatusError(err instanceof Error ? err.message : 'Impossible de joindre Zernio.')
+        setStatusError(err instanceof Error ? err.message : 'Impossible de joindre le service de diffusion Facebook.')
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -213,9 +213,9 @@ export function Facebook() {
       ])
       setFbStatus(status)
       setPublications(pubs)
-      toast(status.connected ? 'Connexion Zernio actualisée.' : 'Statut Facebook actualisé.')
+      toast(status.connected ? 'Connexion Facebook actualisée.' : 'Statut Facebook actualisé.')
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Impossible de joindre Zernio.'
+      const msg = err instanceof Error ? err.message : 'Impossible de joindre le service de diffusion Facebook.'
       setStatusError(msg)
       toast(msg)
     } finally {
@@ -248,7 +248,7 @@ export function Facebook() {
       return
     }
     if (!fbStatus?.configured || !fbStatus.connected) {
-      toast('Connectez d’abord Zernio (ZERNIO_API_KEY) et votre page Facebook.')
+      toast('Configurez d’abord le service de diffusion et connectez votre page Facebook.')
       return
     }
 
@@ -280,7 +280,7 @@ export function Facebook() {
       const okCount = result.publications.filter((p) => p.status === 'published' || p.status === 'scheduled').length
       toast(
         scheduledFor
-          ? 'Publication programmée sur Facebook via Zernio.'
+          ? 'Publication programmée sur Facebook.'
           : `${okCount} publication(s) diffusée(s) sur la page Facebook.`,
       )
       if (!b) setMessage('')
@@ -311,7 +311,7 @@ export function Facebook() {
     <>
       <PageHeading
         title="Diffusion Facebook"
-        description="Publiez directement sur votre page Facebook connectée à Zernio et suivez vos diffusions."
+        description="Publiez directement sur votre page Facebook connectée et suivez vos diffusions."
       >
         {!preview && (
           <Button
@@ -320,7 +320,7 @@ export function Facebook() {
             disabled={loading}
             onClick={() => { void refreshConnection(true) }}
           >
-            Actualiser Zernio
+            Actualiser la connexion
           </Button>
         )}
       </PageHeading>
@@ -332,19 +332,19 @@ export function Facebook() {
             {fbStatus?.connected
               ? `Page connectée : ${pageLabel}`
               : fbStatus?.configured
-                ? 'Zernio configuré · Aucune page Facebook liée'
-                : 'Connexion Facebook via Zernio'}
+                ? 'Service configuré · Aucune page Facebook liée'
+                : 'Connexion de la page Facebook'}
           </strong>
           <p>
             {preview
-              ? 'Mode aperçu actif. La connexion réelle utilise ZERNIO_API_KEY dans koinonia-api/.env.'
+              ? 'Mode aperçu actif. La connexion réelle utilise la configuration serveur Facebook.'
               : statusError
                 ? statusError
                 : fbStatus?.connected
                   ? 'Chaque Breakfast publié ou arrivé à échéance est diffusé automatiquement sur cette page dans ses formats disponibles.'
                   : fbStatus?.configured
-                    ? 'Liez votre page Facebook depuis votre tableau de bord Zernio puis cliquez sur Actualiser.'
-                    : 'Ajoutez ZERNIO_API_KEY dans koinonia-api/.env puis redémarrez l’API pour activer la publication et l’analyse.'}
+                    ? 'Liez votre page Facebook depuis votre passerelle de diffusion puis cliquez sur Actualiser.'
+                    : 'Configurez la passerelle de diffusion Facebook sur le serveur pour activer la publication et l’analyse.'}
           </p>
         </div>
         <Badge status={connectionBadge} />
@@ -354,7 +354,7 @@ export function Facebook() {
         <Panel title="Page cible Facebook">
           <div className="ws-fb-page-picker">
             <label className="ws-field-label">
-              Page sélectionnée sur Zernio
+              Page Facebook sélectionnée
               <select
                 value={fbStatus.selectedPageId ?? ''}
                 disabled={switchingPage}
@@ -485,7 +485,7 @@ export function Facebook() {
               <span className="ws-facebook-mark">f</span>
               <div>
                 <strong>{pageLabel}</strong>
-                <small>Page Facebook · Via Zernio</small>
+                <small>Page Facebook connectée</small>
               </div>
             </div>
             {(b?.coverImage || b?.image) && (

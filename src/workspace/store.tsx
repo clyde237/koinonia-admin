@@ -16,6 +16,7 @@ import {
 } from '../lib/communities-client'
 import { fetchAdminEvents, type AdminEvent } from '../lib/events-client'
 import { fetchAdminSuggestions, type AdminSuggestion } from '../lib/suggestions-client'
+import { useMediaUploadQueue } from '../lib/use-media-upload-queue'
 import { emptyData, exampleData } from './data'
 
 const previewSuggestions: AdminSuggestion[] = [
@@ -307,6 +308,27 @@ export function WorkspaceProvider({
     setAdminSuggestions((prev) => prev.filter((s) => s.id !== id))
   }, [])
 
+  const notifyQueue = useCallback((message: string) => {
+    setNotice(message)
+  }, [])
+
+  const refreshMediaConsumers = useCallback(() => {
+    setRevision((v) => v + 1)
+  }, [])
+
+  const {
+    uploadTasks,
+    libraryRevision,
+    enqueueMediaUploads,
+    cancelMediaUpload,
+    dismissMediaUpload,
+    clearFinishedUploads,
+  } = useMediaUploadQueue({
+    preview,
+    notify: notifyQueue,
+    onMediaReady: refreshMediaConsumers,
+  })
+
   const combinedBreakfasts = [
     ...(preview
       ? data.breakfasts
@@ -352,6 +374,12 @@ export function WorkspaceProvider({
         reloadSuggestions: () => setSuggestionRevision((v) => v + 1),
         upsertAdminSuggestion,
         removeAdminSuggestion,
+        uploadTasks,
+        libraryRevision,
+        enqueueMediaUploads,
+        cancelMediaUpload,
+        dismissMediaUpload,
+        clearFinishedUploads,
         toast: (message) => {
           if (data.settings.notifications) setNotice(message)
         },

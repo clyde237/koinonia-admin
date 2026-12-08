@@ -7,6 +7,13 @@ export type BreakfastFacebookPublication = {
   errorMessage: string | null
   publishedAt: string | null
 }
+export type PendingVideoJob = {
+  id: string
+  status: string
+  stageLabel: string
+  progress: number
+  errorMessage?: string
+}
 export type Breakfast = {
   id: string
   title: string
@@ -35,6 +42,7 @@ export type Breakfast = {
   storage?: 'r2' | 'local'
   createdAt?: string
   updatedAt?: string
+  pendingVideoJob?: PendingVideoJob
   facebookPublications?: BreakfastFacebookPublication[]
 }
 export type R2StorageStatus = {

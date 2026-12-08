@@ -1,4 +1,5 @@
 import { MediaImage } from './MediaLibraryBrowser'
+import { FloatingUploadDock } from './MediaUploadProgress'
 import { useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
@@ -389,7 +390,7 @@ function Shell({
             <p>
               {preview
                 ? 'Données de démonstration · explorez les pages et essayez les formulaires.'
-                : 'Les Breakfasts, la médiathèque et les communautés sont synchronisés avec Neon & Cloudflare R2.'}
+                : 'Les Breakfasts, la médiathèque et les communautés sont synchronisés avec le serveur.'}
             </p>
             <WLink to="/aide">
               En savoir plus
@@ -456,6 +457,7 @@ function Shell({
           </footer>
         </main>
       </div>
+      <FloatingUploadDock />
       <Modal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

@@ -24,7 +24,9 @@ import {
 } from '../../lib/breakfasts-client'
 import { useWorkspace } from '../context'
 import { MediaImage, MediaLibraryBrowser } from '../MediaLibraryBrowser'
+import { MediaUploadProgressList } from '../MediaUploadProgress'
 import type { LibraryMedia } from '../../lib/media-library-client'
+import { isUploadTaskActive, type UploadTask } from '../../lib/upload-queue'
 import {
   DEFAULT_BREAKFAST_AUTHOR,
   DEFAULT_BREAKFAST_TIME,
@@ -84,6 +86,10 @@ function EditorForm({ original }: { original?: Breakfast }) {
     log,
     user,
     r2Status,
+    uploadTasks,
+    enqueueMediaUploads,
+    cancelMediaUpload,
+    dismissMediaUpload,
     upsertCatalogueItem,
     removeCatalogueItem,
   } = useWorkspace()
@@ -119,17 +125,39 @@ function EditorForm({ original }: { original?: Breakfast }) {
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [picker, setPicker] = useState<'video' | 'pdf' | 'cover' | null>(null)
-  const [mediaBusy, setMediaBusy] = useState(false)
+  const [selectedVideoJobId, setSelectedVideoJobId] = useState<string | undefined>(original?.pendingVideoJob?.id)
   const [selection, setSelection] = useState<Partial<Record<NonNullable<typeof picker>, LibraryMedia>>>({})
-  const video = selection.video
+  const liveVideoTask = selectedVideoJobId
+    ? uploadTasks.find((task) => task.jobId === selectedVideoJobId)
+    : undefined
+  const video = selection.video ?? (liveVideoTask?.phase === 'completed' ? liveVideoTask.item : undefined)
   const pdf = selection.pdf
   const cover = selection.cover
   const videoUrl = video?.url ?? draft.videoUrl
   const coverUrl = cover?.url ?? draft.coverImage
+  const hasPendingVideoJob = Boolean(
+    !video && (
+      (liveVideoTask && isUploadTaskActive(liveVideoTask)) ||
+      (draft.pendingVideoJob && draft.pendingVideoJob.status !== 'failed')
+    ),
+  )
 
   function selectMedia(item: LibraryMedia) {
     if (!picker) return
+    if (picker === 'video') setSelectedVideoJobId(undefined)
     setSelection(current => ({ ...current, [picker]: item }))
+    setDirty(true)
+    setPicker(null)
+  }
+
+  function selectPendingVideoTask(task: UploadTask) {
+    if (task.phase === 'completed' && task.item) {
+      setSelectedVideoJobId(undefined)
+      setSelection(current => ({ ...current, video: task.item }))
+    } else if (task.jobId) {
+      setSelection(current => ({ ...current, video: undefined }))
+      setSelectedVideoJobId(task.jobId)
+    }
     setDirty(true)
     setPicker(null)
   }
@@ -158,7 +186,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
 
   async function submitWithStatus(e: FormEvent, targetStatus: PublicationStatus) {
     e.preventDefault()
-    if (saving || mediaBusy) return
+    if (saving) return
     setError('')
 
     const tags = tagsText
@@ -187,12 +215,25 @@ function EditorForm({ original }: { original?: Breakfast }) {
 
     if (
       (draft.format === 'Vidéo' || draft.format === 'Vidéo + lecture') &&
+      targetStatus === 'Publié' &&
+      !video &&
+      !draft.hasVideo &&
+      !draft.videoUrl &&
+      hasPendingVideoJob
+    ) {
+      setError('La vidéo est encore en cours de traitement. Enregistrez en brouillon ou cliquez sur « Programmer la publication » : elle se publiera automatiquement dès qu’elle sera prête.')
+      return
+    }
+
+    if (
+      (draft.format === 'Vidéo' || draft.format === 'Vidéo + lecture') &&
       (targetStatus === 'Publié' || targetStatus === 'Programmé') &&
       !video &&
       !draft.hasVideo &&
-      !draft.videoUrl
+      !draft.videoUrl &&
+      !hasPendingVideoJob
     ) {
-      setError('Ajoutez un fichier vidéo dans l’onglet « Vidéo & documents » avant de publier au format vidéo.')
+      setError('Ajoutez ou lancez l’import d’un fichier vidéo dans l’onglet « Vidéo & documents » avant de publier au format vidéo.')
       return
     }
 
@@ -230,6 +271,8 @@ function EditorForm({ original }: { original?: Breakfast }) {
     setSaving(true)
     try {
       const references: BreakfastMediaSelection = Object.fromEntries(Object.entries(selection).map(([field, item]) => [field, item.key]))
+      if (video && !references.video) references.video = video.key
+      const attachedJobId = !references.video && hasPendingVideoJob ? (selectedVideoJobId ?? draft.pendingVideoJob?.id) : undefined
       const { item, facebookSummary } = await saveAdminBreakfast(
         original?.id,
         !original,
@@ -248,6 +291,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           publishTime: effectiveTime,
         },
         references,
+        attachedJobId,
       )
 
       upsertCatalogueItem(item)
@@ -272,8 +316,10 @@ function EditorForm({ original }: { original?: Breakfast }) {
         : targetStatus === 'Publié'
           ? 'Breakfast publié dans l’application'
           : targetStatus === 'Programmé'
-            ? 'Breakfast programmé dans l’app et pour diffusion Facebook à l’échéance'
-            : 'Breakfast enregistré dans Neon'
+            ? (hasPendingVideoJob
+                ? 'Breakfast programmé · la vidéo en cours sera rattachée automatiquement à la fin du traitement'
+                : 'Breakfast programmé dans l’app et pour diffusion Facebook à l’échéance')
+            : 'Breakfast enregistré'
 
       if (targetStatus === 'Publié' && !isEditingPublished) {
         if (publishedFbCount > 0 && failedFbCount === 0) {
@@ -281,9 +327,9 @@ function EditorForm({ original }: { original?: Breakfast }) {
         } else if (publishedFbCount > 0 && failedFbCount > 0) {
           actionLabel = 'Breakfast publié sur l’app · Diffusion Facebook partielle (vérifiez Diffusion Facebook)'
         } else if (facebookSummary?.skippedReason === 'not_configured') {
-          actionLabel = 'Breakfast publié dans l’application (ajoutez ZERNIO_API_KEY pour diffuser sur Facebook)'
+          actionLabel = 'Breakfast publié dans l’application (service Facebook non configuré)'
         } else if (failedFbCount > 0 || facebookSummary?.message) {
-          actionLabel = `Breakfast publié dans l’app · Facebook en échec (${facebookSummary?.message || 'vérifiez Zernio'})`
+          actionLabel = `Breakfast publié dans l’app · Facebook en échec (${facebookSummary?.message || 'vérifiez la diffusion Facebook'})`
         }
       }
       toast(actionLabel)
@@ -391,10 +437,10 @@ function EditorForm({ original }: { original?: Breakfast }) {
         </LocalNote>
       ) : (
         <p className="ws-field-hint" style={{ marginBottom: 14 }}>
-          Base de données Neon connectée ·{' '}
+          Système connecté ·{' '}
           {r2Status?.configured
-            ? `Stockage Cloudflare R2 actif (${r2Status.bucket}, ${formatFileSize(r2Status.totalBytes)} / 10 Go)`
-            : 'Cloudflare R2 en attente de configuration dans .env (stockage serveur local utilisé en attendant)'}
+            ? `Stockage média actif (${formatFileSize(r2Status.totalBytes)} / 10 Go)`
+            : 'Stockage média externe en attente de configuration (stockage serveur local utilisé)'}
         </p>
       )}
 
@@ -519,13 +565,51 @@ function EditorForm({ original }: { original?: Breakfast }) {
                 <div className="ws-upload">
                   <Video size={28} />
                   <h3>Vidéo du Breakfast</h3>
-                  <p>La miniature est extraite automatiquement de la vidéo.</p>
-                  <Button variant="secondary" disabled={saving} onClick={() => setPicker('video')}>
-                    {videoUrl ? 'Remplacer la vidéo' : 'Choisir une vidéo'}
-                  </Button>
+                  <p>La miniature et l’audio sont extraits automatiquement. Vous pouvez programmer sans attendre la fin du traitement.</p>
+                  <div className="ws-row-actions" style={{ justifyContent: 'center' }}>
+                    <Button variant="secondary" disabled={saving} onClick={() => setPicker('video')}>
+                      {videoUrl || hasPendingVideoJob ? 'Remplacer la vidéo' : 'Choisir dans la médiathèque'}
+                    </Button>
+                    {!preview && (
+                      <label className="ws-button secondary" style={{ cursor: 'pointer' }}>
+                        Importer une vidéo
+                        <input
+                          type="file"
+                          accept=".mp4,.mov,.webm,.m4v"
+                          hidden
+                          disabled={saving}
+                          onChange={(e) => {
+                            const files = e.currentTarget.files
+                            if (!files?.length) return
+                            void enqueueMediaUploads(Array.from(files), 'video').then((tasks) => {
+                              if (tasks[0]) selectPendingVideoTask(tasks[0])
+                            }).finally(() => {
+                              e.target.value = ''
+                            })
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
                   {video ? <small>{video.name} · {formatFileSize(video.size)}</small>
+                    : hasPendingVideoJob && liveVideoTask ? <small>En cours : {liveVideoTask.fileName} ({liveVideoTask.totalProgress}%)</small>
+                    : draft.pendingVideoJob ? <small>Traitement vidéo serveur : {draft.pendingVideoJob.stageLabel} ({draft.pendingVideoJob.progress}%)</small>
                     : draft.hasVideo && <small>Vidéo associée · {formatFileSize(draft.videoSizeBytes ?? 0)}</small>}
                 </div>
+                {draft.pendingVideoJob?.status === 'failed' && !liveVideoTask && (
+                  <p className="ws-inline-alert" role="alert">
+                    Le traitement de la vidéo a échoué : {draft.pendingVideoJob.errorMessage || 'réessayez d’importer la vidéo.'}
+                  </p>
+                )}
+                {uploadTasks.some((t) => t.kind === 'video') && (
+                  <MediaUploadProgressList
+                    tasks={uploadTasks.filter((t) => t.kind === 'video')}
+                    onCancel={cancelMediaUpload}
+                    onDismiss={dismissMediaUpload}
+                    selectedJobId={selectedVideoJobId}
+                    onUseTask={selectPendingVideoTask}
+                  />
+                )}
                 {videoUrl && <video
                   key={videoUrl}
                   className="ws-library-video"
@@ -662,17 +746,25 @@ function EditorForm({ original }: { original?: Breakfast }) {
           ? 'Traitement et synchronisation en cours…'
           : dirty
             ? 'Modifications à enregistrer'
-            : 'Synchronisé avec Neon & Cloudflare R2'}
+            : 'Synchronisé avec le serveur'}
       </div>
 
       <Modal
         open={picker !== null}
-        onClose={() => { if (!mediaBusy) setPicker(null) }}
+        onClose={() => setPicker(null)}
         title={picker === 'video' ? 'Choisir une vidéo' : picker === 'pdf' ? 'Choisir un document PDF' : 'Choisir une couverture'}
-        description="Sélectionnez un fichier dans la médiathèque ou importez-le depuis votre machine."
+        description="Sélectionnez un fichier dans la médiathèque ou importez-en un ou plusieurs depuis votre machine."
         wide
       >
-        {picker && <MediaLibraryBrowser key={picker} kind={picker === 'cover' ? 'image' : picker} onSelect={selectMedia} onUploadState={setMediaBusy} />}
+        {picker && (
+          <MediaLibraryBrowser
+            key={picker}
+            kind={picker === 'cover' ? 'image' : picker}
+            onSelect={selectMedia}
+            selectedJobId={picker === 'video' ? selectedVideoJobId : undefined}
+            onSelectPendingVideo={picker === 'video' ? selectPendingVideoTask : undefined}
+          />
+        )}
       </Modal>
       <Modal
         open={confirmDelete}

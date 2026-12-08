@@ -12,7 +12,9 @@ import type {
   PlatformMemberStatus,
 } from '../lib/communities-client'
 import type { AdminEvent } from '../lib/events-client'
+import type { MediaKind } from '../lib/media-library-client'
 import type { AdminSuggestion } from '../lib/suggestions-client'
+import type { UploadTask } from '../lib/upload-queue'
 import type { Breakfast, R2StorageStatus, WorkspaceData } from './model'
 export type WorkspaceContextValue = {
   data: WorkspaceData
@@ -48,6 +50,12 @@ export type WorkspaceContextValue = {
   reloadSuggestions: () => void
   upsertAdminSuggestion: (item: AdminSuggestion) => void
   removeAdminSuggestion: (id: string) => void
+  uploadTasks: UploadTask[]
+  libraryRevision: number
+  enqueueMediaUploads: (files: File[], kind?: MediaKind) => Promise<UploadTask[]>
+  cancelMediaUpload: (localId: string) => void
+  dismissMediaUpload: (localId: string) => void
+  clearFinishedUploads: () => void
   toast: (message: string) => void
   log: (action: string, subject: string) => void
   storageError: boolean

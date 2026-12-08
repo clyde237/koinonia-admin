@@ -116,7 +116,7 @@ export function Members() {
             Préparer une fiche
           </Button>
         </PageHeading>
-        <LocalNote>Mode aperçu : connectez-vous pour gérer les membres inscrits dans Neon.</LocalNote>
+        <LocalNote>Mode aperçu : connectez-vous pour gérer les membres enregistrés.</LocalNote>
         <div className="ws-table-wrap">
           <table className="ws-table">
             <thead>
@@ -182,7 +182,7 @@ export function Members() {
 
   return (
     <>
-      <PageHeading title="Membres" description="Comptes membres enregistrés dans Neon.">
+      <PageHeading title="Membres" description="Comptes membres enregistrés dans l’application.">
         <Button
           variant="secondary"
           icon={ArrowDownToLine}
@@ -356,7 +356,6 @@ function CommunityFormModal({
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState(editing?.photoUrl ?? '')
   const [photoUploading, setPhotoUploading] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const [libraryBusy, setLibraryBusy] = useState(false)
   const photoInputRef = useRef<HTMLInputElement>(null)
   const [readOnly, setReadOnly] = useState(editing?.readOnly ?? false)
   const [assignedIds, setAssignedIds] = useState<string[]>(
@@ -416,7 +415,7 @@ function CommunityFormModal({
   return (
     <Modal
       open={open}
-      onClose={() => !saving && !photoUploading && !libraryBusy && onClose()}
+      onClose={() => !saving && !photoUploading && onClose()}
       title={editing ? 'Modifier la communauté' : 'Nouvelle communauté'}
       description="Définissez l’identité visuelle (photo facultative, couleur), le thème et les règles de la communauté."
     >
@@ -620,14 +619,13 @@ function CommunityFormModal({
       </form>
       <Modal
         open={libraryOpen}
-        onClose={() => !libraryBusy && setLibraryOpen(false)}
+        onClose={() => setLibraryOpen(false)}
         title="Choisir une photo de communauté"
-        description="Sélectionnez une image existante dans Cloudflare R2 ou importez-en une nouvelle."
+        description="Sélectionnez une image dans la médiathèque ou importez-en une nouvelle."
         wide
       >
         <MediaLibraryBrowser
           kind="image"
-          onUploadState={setLibraryBusy}
           onSelect={(item) => {
             setPhotoKey(item.key)
             setPhotoPreviewUrl(item.url)
@@ -1034,7 +1032,7 @@ export function Communities() {
         title="Communautés"
         description={
           canManageAll
-            ? 'Créez, organisez et modérez les espaces communautaires synchronisés avec Neon.'
+            ? 'Créez, organisez et modérez les espaces communautaires synchronisés avec la base.'
             : 'Gérez les membres, les adhésions et les paramètres des communautés qui vous sont confiées.'
         }
       >
@@ -1206,7 +1204,7 @@ export function Communities() {
           onSaved={(saved, isNew) => {
             upsertAdminCommunity(saved)
             log(isNew ? 'Communauté créée' : 'Communauté modifiée', saved.name)
-            toast(isNew ? `« ${saved.name} » créée dans Neon.` : `« ${saved.name} » mise à jour.`)
+            toast(isNew ? `« ${saved.name} » créée.` : `« ${saved.name} » mise à jour.`)
             setFormOpen(false)
           }}
         />
@@ -1226,7 +1224,7 @@ export function Communities() {
         title="Supprimer définitivement cette communauté ?"
         description={
           deleteTarget
-            ? `« ${deleteTarget.name} », ses adhésions et tout l’historique de conversation seront supprimés de Neon.`
+            ? `« ${deleteTarget.name} », ses adhésions et tout l’historique de conversation seront supprimés définitivement.`
             : ''
         }
       >
@@ -1613,7 +1611,7 @@ export function Conversations() {
     <>
       <PageHeading
         title="Conversations"
-        description="Animez et modérez en direct les discussions des communautés sur Neon."
+        description="Animez et modérez en direct les discussions des communautés."
       />
       <div className="ws-chat-layout">
         <aside className="ws-chat-groups">
