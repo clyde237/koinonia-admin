@@ -118,6 +118,9 @@ export type CommunityMessage = {
   senderRole: 'admin' | 'moderator' | 'member'
   avatarInitials: string
   body: string
+  audioUrl?: string
+  audioDurationMs?: number
+  pinnedAt?: string | null
   createdAt: string
   timeLabel: string
 }

@@ -1928,6 +1928,50 @@
 .ws-chat-composer textarea {
   font-size: 0.84rem;
 }
+.ws-emoji-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+.ws-emoji-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: 264px;
+  padding: 10px;
+  background: var(--ws-surface, #fff);
+  border: 1px solid var(--ws-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+.ws-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.ws-emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.ws-emoji-btn:hover {
+  background: rgba(15, 118, 110, 0.12);
+}
+.ws-chat-audio-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ws-chat-audio {
+  max-width: 260px;
+  height: 36px;
+}
 .ws-events-grid {
   display: grid;
   gap: 22px;
