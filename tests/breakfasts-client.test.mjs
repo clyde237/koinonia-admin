@@ -64,3 +64,17 @@ test('mapApiBreakfast maps Neon/R2 API item into workspace Breakfast model', () 
   assert.equal(mapped.storage, 'r2')
   assert.equal(formatFileSize(mapped.videoSizeBytes), '5.0 Mo')
 })
+
+test('mapApiBreakfast preserves dailyVerseRef separately from scriptureRef', () => {
+  const mapped = mapApiBreakfast({
+    id: 'nouvelle-creature',
+    title: 'Nouvelle créature',
+    scriptureRef: '2cor5: 10-21',
+    dailyVerseRef: '2 Corinthiens 5:17',
+    format: 'both',
+    status: 'published',
+  })
+
+  assert.equal(mapped.reference, '2cor5: 10-21')
+  assert.equal(mapped.dailyVerseRef, '2 Corinthiens 5:17')
+})

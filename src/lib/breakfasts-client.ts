@@ -19,6 +19,7 @@ export type ApiAdminBreakfast = {
   author?: string
   scriptureRef?: string
   scriptureText?: string
+  dailyVerseRef?: string
   tags?: string[]
   format: ApiBreakfastFormat
   status?: ApiBreakfastStatus
@@ -86,6 +87,7 @@ export function mapApiBreakfast(item: ApiAdminBreakfast): Breakfast {
     author: item.author || 'Koinonia',
     reference: item.scriptureRef ?? '',
     scriptureText: item.scriptureText ?? '',
+    dailyVerseRef: item.dailyVerseRef ?? '',
     date: item.publishedOn ?? dayISO(),
     time: item.publishTime ?? '06:00',
     status: statusFromApi(item.status),
@@ -158,6 +160,7 @@ export type SaveBreakfastPayload = {
   author: string
   scriptureRef: string
   scriptureText?: string
+  dailyVerseRef?: string
   tags: string[]
   format: ApiBreakfastFormat
   status: ApiBreakfastStatus

@@ -105,6 +105,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           author: DEFAULT_BREAKFAST_AUTHOR,
           reference: '',
           scriptureText: '',
+          dailyVerseRef: '',
           date: initialDate,
           time: DEFAULT_BREAKFAST_TIME,
           status: 'Brouillon',
@@ -284,6 +285,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           author: candidate.author,
           scriptureRef: draft.reference,
           scriptureText: draft.scriptureText,
+          dailyVerseRef: draft.dailyVerseRef,
           tags,
           format: formatToApi(draft.format),
           status: statusToApi(targetStatus),
@@ -458,6 +460,9 @@ function EditorForm({ original }: { original?: Breakfast }) {
             <h1>{draft.title || 'Le titre de votre méditation'}</h1>
             <p className="ws-reading-intro">{draft.summary}</p>
             <blockquote>{draft.reference || 'Référence biblique'}</blockquote>
+            {draft.dailyVerseRef && (
+              <p><strong>Verset du jour :</strong> {draft.dailyVerseRef}</p>
+            )}
             {draft.scriptureText && <p><em>{draft.scriptureText}</em></p>}
             {(draft.text || 'Votre texte prendra place ici.')
               .split('\n')
@@ -530,10 +535,22 @@ function EditorForm({ original }: { original?: Breakfast }) {
                     <input
                       value={draft.reference}
                       onChange={(e) => patch({ reference: e.target.value })}
-                      placeholder="Jean 15.4-5"
+                      placeholder="Ex. 2 Cor 5:10-21"
                     />
                   </label>
                 </div>
+                <label>
+                  Verset du jour
+                  <input
+                    value={draft.dailyVerseRef ?? ''}
+                    maxLength={120}
+                    onChange={(e) => patch({ dailyVerseRef: e.target.value })}
+                    placeholder="Ex. 2 Cor 5:17"
+                  />
+                  <small className="ws-field-hint">
+                    Référence du verset principal affiché sur l’accueil de l’application (ex. 2 Cor 5:17), distincte de la référence du passage complet ci-dessus.
+                  </small>
+                </label>
                 <label>
                   Texte de la méditation
                   <textarea
