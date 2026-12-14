@@ -13,6 +13,7 @@ import {
   Plus,
   Send,
   ShieldCheck,
+  Smile,
   Trash2,
   Upload,
   UserCheck,
@@ -1515,13 +1516,40 @@ export function Moderation() {
   )
 }
 
+const CONVERSATION_EMOJIS = [
+  '🙏', '🙌', '🔥', '❤️', '✨', '📖', '🕊️', '⛪',
+  '😊', '😂', '😍', '🥳', '👏', '💪', '🤝', '🌟',
+  '💯', '👍', '🥹', '🤍', '🎶', '🌅', '☀️', '💬',
+  '📣', '✅', '🎉', '👑', '🌿', '🌸', '✝️', '🍞',
+]
+
 export function Conversations() {
   const { preview, data, setData, user, adminCommunities, toast } = useWorkspace()
   const [selectedId, setSelectedId] = useState('')
   const [text, setText] = useState('')
+  const [emojiOpen, setEmojiOpen] = useState(false)
   const [messages, setMessages] = useState<CommunityMessage[]>([])
   const [sending, setSending] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const insertEmoji = (emoji: string) => {
+    const el = textareaRef.current
+    if (el && typeof el.selectionStart === 'number') {
+      const start = el.selectionStart
+      const end = el.selectionEnd ?? start
+      const next = `${text.slice(0, start)}${emoji}${text.slice(end)}`
+      setText(next)
+      requestAnimationFrame(() => {
+        el.focus()
+        const pos = start + emoji.length
+        el.setSelectionRange(pos, pos)
+      })
+    } else {
+      setText((cur) => `${cur}${emoji}`)
+    }
+    setEmojiOpen(false)
+  }
 
   const activeCommunityId =
     selectedId && adminCommunities.some((g) => g.id === selectedId)
@@ -1567,8 +1595,32 @@ export function Conversations() {
                 if (!text.trim()) return
                 setData((d) => ({ ...d, messages: [...d.messages, { id: crypto.randomUUID(), group: previewGroup.id, author: user.name, body: text.trim(), time: 'Maintenant' }] }))
                 setText('')
+                setEmojiOpen(false)
               }}>
-                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} />
+                <div className="ws-emoji-wrap">
+                  <button
+                    type="button"
+                    className="ws-icon"
+                    title="Insérer un emoji"
+                    aria-label="Insérer un emoji"
+                    aria-expanded={emojiOpen}
+                    onClick={() => setEmojiOpen((o) => !o)}
+                  >
+                    <Smile size={18} />
+                  </button>
+                  {emojiOpen && (
+                    <div className="ws-emoji-popover" role="dialog" aria-label="Sélecteur d’emojis">
+                      <div className="ws-emoji-grid">
+                        {CONVERSATION_EMOJIS.map((em) => (
+                          <button key={em} type="button" className="ws-emoji-btn" onClick={() => insertEmoji(em)}>
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <textarea ref={textareaRef} value={text} onChange={(e) => setText(e.target.value)} rows={2} />
                 <Button type="submit">Envoyer</Button>
               </form>
             </div>
@@ -1666,8 +1718,16 @@ export function Conversations() {
                               ? 'Animateur'
                               : 'Membre'}{' '}
                           · {m.timeLabel}
+                          {m.pinnedAt ? ' · 📌 Épinglé' : ''}
                         </small>
-                        <p>{m.body}</p>
+                        {m.audioUrl ? (
+                          <div className="ws-chat-audio-box">
+                            <audio className="ws-chat-audio" controls preload="metadata" src={m.audioUrl} />
+                            {m.body && m.body !== 'Message vocal' && <p>{m.body}</p>}
+                          </div>
+                        ) : (
+                          <p>{m.body}</p>
+                        )}
                       </div>
                       <button
                         className="ws-icon"
@@ -1688,10 +1748,34 @@ export function Conversations() {
                 )}
               </div>
               <form className="ws-chat-composer" onSubmit={send}>
+                <div className="ws-emoji-wrap">
+                  <button
+                    type="button"
+                    className="ws-icon"
+                    title="Insérer un emoji"
+                    aria-label="Insérer un emoji"
+                    aria-expanded={emojiOpen}
+                    onClick={() => setEmojiOpen((o) => !o)}
+                  >
+                    <Smile size={18} />
+                  </button>
+                  {emojiOpen && (
+                    <div className="ws-emoji-popover" role="dialog" aria-label="Sélecteur d’emojis">
+                      <div className="ws-emoji-grid">
+                        {CONVERSATION_EMOJIS.map((em) => (
+                          <button key={em} type="button" className="ws-emoji-btn" onClick={() => insertEmoji(em)}>
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <label className="sr-only" htmlFor="chat-message">
                   Message pour {group.name}
                 </label>
                 <textarea
+                  ref={textareaRef}
                   id="chat-message"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
