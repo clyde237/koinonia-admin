@@ -2,7 +2,7 @@ export type PublicationStatus = 'Publié' | 'Programmé' | 'Brouillon' | 'Archiv
 export type BreakfastFacebookPublication = {
   id: string
   formatKind: 'video' | 'reading' | 'manual'
-  status: 'published' | 'scheduled' | 'failed' | 'pending'
+  status: 'published' | 'scheduled' | 'failed' | 'pending' | 'cancelled'
   platformPostUrl: string | null
   errorMessage: string | null
   publishedAt: string | null
