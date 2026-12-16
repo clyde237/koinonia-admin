@@ -310,6 +310,7 @@ export function Facebook() {
       toast('Diffusion désactivée.')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Impossible de désactiver la diffusion.')
+      fetchFacebookPublications().then(setPublications).catch(() => undefined)
     } finally {
       setCancellingId((current) => (current === pub.id ? null : current))
     }
