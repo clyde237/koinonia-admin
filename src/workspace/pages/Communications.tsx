@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
+  Ban,
   Bell,
   Clock,
   ExternalLink,
@@ -8,6 +9,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import {
+  cancelFacebookPublication,
   fetchFacebookPublications,
   fetchFacebookStatus,
   formatBreakfastFacebookDraft,
@@ -177,6 +179,7 @@ export function Facebook() {
   const [statusError, setStatusError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [switchingPage, setSwitchingPage] = useState(false)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   const b = breakfasts.find((item) => item.id === selected)
 
@@ -288,6 +291,24 @@ export function Facebook() {
       toast(err instanceof Error ? err.message : 'Échec de publication sur Facebook.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  async function handleCancelPublication(pub: FacebookPublicationRecord) {
+    if (preview) {
+      toast('Mode aperçu : aucune diffusion modifiée.')
+      return
+    }
+    setCancellingId(pub.id)
+    try {
+      const updated = await cancelFacebookPublication(pub.id)
+      setPublications((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+      log('Diffusion Facebook désactivée', pub.breakfastTitle || pub.content.slice(0, 60))
+      toast('Diffusion désactivée.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Impossible de désactiver la diffusion.')
+    } finally {
+      setCancellingId((current) => (current === pub.id ? null : current))
     }
   }
 
@@ -515,6 +536,7 @@ export function Facebook() {
                     <th>Statut</th>
                     <th>Date</th>
                     <th>Lien</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -526,7 +548,10 @@ export function Facebook() {
                           ? 'Programmé'
                           : pub.status === 'failed'
                             ? 'Erreur'
-                            : 'En attente'
+                            : pub.status === 'cancelled'
+                              ? 'Désactivé'
+                              : 'En attente'
+                    const canDisable = pub.status === 'scheduled' || pub.status === 'pending'
                     const kindLabel =
                       pub.formatKind === 'video'
                         ? 'Vidéo Breakfast'
@@ -557,6 +582,20 @@ export function Facebook() {
                             >
                               Voir <ExternalLink size={14} />
                             </a>
+                          ) : (
+                            <span className="ws-muted">—</span>
+                          )}
+                        </td>
+                        <td>
+                          {canDisable ? (
+                            <Button
+                              variant="ghost"
+                              icon={Ban}
+                              disabled={cancellingId === pub.id}
+                              onClick={() => void handleCancelPublication(pub)}
+                            >
+                              {cancellingId === pub.id ? 'Désactivation…' : 'Désactiver'}
+                            </Button>
                           ) : (
                             <span className="ws-muted">—</span>
                           )}

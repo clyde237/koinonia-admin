@@ -53,7 +53,7 @@ export type FacebookPublicationRecord = {
   platformPostUrl: string | null
   content: string
   mediaType: 'none' | 'image' | 'video'
-  status: 'published' | 'scheduled' | 'failed' | 'pending'
+  status: 'published' | 'scheduled' | 'failed' | 'pending' | 'cancelled'
   errorMessage: string | null
   scheduledFor: string | null
   publishedAt: string | null
@@ -204,6 +204,19 @@ export async function publishBreakfastOnFacebook(
     signal: AbortSignal.timeout(120_000),
   })
   return parseResponse<{ publications: FacebookPublicationRecord[] }>(response)
+}
+
+export async function cancelFacebookPublication(
+  publicationId: string,
+): Promise<FacebookPublicationRecord> {
+  const response = await fetch(`/api/admin/facebook/publications/${encodeURIComponent(publicationId)}/cancel`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  const payload = await parseResponse<{ publication: FacebookPublicationRecord }>(response)
+  return payload.publication
 }
 
 export async function fetchFacebookAnalytics(

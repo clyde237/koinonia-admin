@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cancelFacebookPublication,
   fetchFacebookAnalytics,
   fetchFacebookStatus,
   formatBreakfastFacebookDraft,
@@ -55,7 +56,12 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
     const method = init?.method ?? 'GET'
     calls.push({ url, method })
     if (url.startsWith('/api/admin/facebook/status')) {
+      if (url.includes('/publications/pub-123/cancel')) {
       return Response.json({
+        publication: { id: 'pub-123', status: 'cancelled' },
+      })
+    }
+    return Response.json({
         configured: true,
         connected: true,
         hasAnalyticsAccess: true,
@@ -66,12 +72,27 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
       })
     }
     if (url === '/api/admin/facebook/page' && method === 'PUT') {
-      return Response.json({ accountId: 'acc-1', pageId: 'pg-2', pageName: 'Koinonia 2', updatedBy: 'a1', updatedAt: null })
+      if (url.includes('/publications/pub-123/cancel')) {
+      return Response.json({
+        publication: { id: 'pub-123', status: 'cancelled' },
+      })
+    }
+    return Response.json({ accountId: 'acc-1', pageId: 'pg-2', pageName: 'Koinonia 2', updatedBy: 'a1', updatedAt: null })
     }
     if (url === '/api/admin/facebook/posts' && method === 'POST') {
+      if (url.includes('/publications/pub-123/cancel')) {
       return Response.json({
+        publication: { id: 'pub-123', status: 'cancelled' },
+      })
+    }
+    return Response.json({
         publications: [{ id: 'p-1', formatKind: 'manual', status: 'published', platformPostUrl: 'https://fb.com/1' }],
       }, { status: 201 })
+    }
+    if (url.includes('/publications/pub-123/cancel')) {
+      return Response.json({
+        publication: { id: 'pub-123', status: 'cancelled' },
+      })
     }
     return Response.json({
       configured: true,
@@ -95,11 +116,14 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
   assert.equal(published.publications.length, 1)
   const report = await fetchFacebookAnalytics({ fromDate: '2026-11-01', toDate: '2026-11-30' })
   assert.equal(report.kpis.mediaViews, 200)
+  const cancelled = await cancelFacebookPublication('pub-123')
+  assert.equal(cancelled.status, 'cancelled')
 
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), [
     'GET /api/admin/facebook/status?refresh=1',
     'PUT /api/admin/facebook/page',
     'POST /api/admin/facebook/posts',
     'GET /api/admin/facebook/analytics?fromDate=2026-11-01&toDate=2026-11-30',
+    'POST /api/admin/facebook/publications/pub-123/cancel',
   ])
 })
