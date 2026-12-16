@@ -219,6 +219,14 @@ export async function cancelFacebookPublication(
   return payload.publication
 }
 
+export async function deleteFacebookPublication(publicationId: string): Promise<void> {
+  const response = await fetch(`/api/admin/facebook/publications/${encodeURIComponent(publicationId)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  })
+  await parseResponse<{ ok?: boolean }>(response)
+}
+
 export async function fetchFacebookAnalytics(
   options: { fromDate?: string; toDate?: string } = {},
   signal?: AbortSignal,
