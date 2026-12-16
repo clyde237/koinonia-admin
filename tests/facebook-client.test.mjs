@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cancelFacebookPublication,
+  deleteFacebookPublication,
   fetchFacebookAnalytics,
   fetchFacebookStatus,
   formatBreakfastFacebookDraft,
@@ -61,6 +62,9 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
         publication: { id: 'pub-123', status: 'cancelled' },
       })
     }
+    if (url.includes('/publications/pub-123') && method === 'DELETE') {
+      return Response.json({ ok: true })
+    }
     return Response.json({
         configured: true,
         connected: true,
@@ -77,6 +81,9 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
         publication: { id: 'pub-123', status: 'cancelled' },
       })
     }
+    if (url.includes('/publications/pub-123') && method === 'DELETE') {
+      return Response.json({ ok: true })
+    }
     return Response.json({ accountId: 'acc-1', pageId: 'pg-2', pageName: 'Koinonia 2', updatedBy: 'a1', updatedAt: null })
     }
     if (url === '/api/admin/facebook/posts' && method === 'POST') {
@@ -84,6 +91,9 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
       return Response.json({
         publication: { id: 'pub-123', status: 'cancelled' },
       })
+    }
+    if (url.includes('/publications/pub-123') && method === 'DELETE') {
+      return Response.json({ ok: true })
     }
     return Response.json({
         publications: [{ id: 'p-1', formatKind: 'manual', status: 'published', platformPostUrl: 'https://fb.com/1' }],
@@ -93,6 +103,9 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
       return Response.json({
         publication: { id: 'pub-123', status: 'cancelled' },
       })
+    }
+    if (url.includes('/publications/pub-123') && method === 'DELETE') {
+      return Response.json({ ok: true })
     }
     return Response.json({
       configured: true,
@@ -118,6 +131,7 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
   assert.equal(report.kpis.mediaViews, 200)
   const cancelled = await cancelFacebookPublication('pub-123')
   assert.equal(cancelled.status, 'cancelled')
+  await deleteFacebookPublication('pub-123')
 
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), [
     'GET /api/admin/facebook/status?refresh=1',
@@ -125,5 +139,6 @@ test('facebook-client calls admin Facebook endpoints cleanly', async (t) => {
     'POST /api/admin/facebook/posts',
     'GET /api/admin/facebook/analytics?fromDate=2026-11-01&toDate=2026-11-30',
     'POST /api/admin/facebook/publications/pub-123/cancel',
+    'DELETE /api/admin/facebook/publications/pub-123',
   ])
 })

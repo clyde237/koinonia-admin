@@ -7,9 +7,11 @@ import {
   RefreshCw,
   Send,
   Smartphone,
+  Trash2,
 } from 'lucide-react'
 import {
   cancelFacebookPublication,
+  deleteFacebookPublication,
   fetchFacebookPublications,
   fetchFacebookStatus,
   formatBreakfastFacebookDraft,
@@ -180,6 +182,7 @@ export function Facebook() {
   const [submitting, setSubmitting] = useState(false)
   const [switchingPage, setSwitchingPage] = useState(false)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const b = breakfasts.find((item) => item.id === selected)
 
@@ -309,6 +312,24 @@ export function Facebook() {
       toast(err instanceof Error ? err.message : 'Impossible de désactiver la diffusion.')
     } finally {
       setCancellingId((current) => (current === pub.id ? null : current))
+    }
+  }
+
+  async function handleDeletePublication(pub: FacebookPublicationRecord) {
+    if (preview) {
+      toast('Mode aperçu : aucune diffusion supprimée.')
+      return
+    }
+    setDeletingId(pub.id)
+    try {
+      await deleteFacebookPublication(pub.id)
+      setPublications((prev) => prev.filter((item) => item.id !== pub.id))
+      log('Diffusion Facebook supprimée', pub.breakfastTitle || pub.content.slice(0, 60))
+      toast('Diffusion supprimée.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Impossible de supprimer la diffusion.')
+    } finally {
+      setDeletingId((current) => (current === pub.id ? null : current))
     }
   }
 
@@ -552,6 +573,8 @@ export function Facebook() {
                               ? 'Désactivé'
                               : 'En attente'
                     const canDisable = pub.status === 'scheduled' || pub.status === 'pending'
+                    const canDelete = pub.status === 'failed' || pub.status === 'cancelled'
+                    const isBusy = cancellingId === pub.id || deletingId === pub.id
                     const kindLabel =
                       pub.formatKind === 'video'
                         ? 'Vidéo Breakfast'
@@ -591,10 +614,19 @@ export function Facebook() {
                             <Button
                               variant="ghost"
                               icon={Ban}
-                              disabled={cancellingId === pub.id}
+                              disabled={isBusy}
                               onClick={() => void handleCancelPublication(pub)}
                             >
                               {cancellingId === pub.id ? 'Désactivation…' : 'Désactiver'}
+                            </Button>
+                          ) : canDelete ? (
+                            <Button
+                              variant="ghost"
+                              icon={Trash2}
+                              disabled={isBusy}
+                              onClick={() => void handleDeletePublication(pub)}
+                            >
+                              {deletingId === pub.id ? 'Suppression…' : 'Supprimer'}
                             </Button>
                           ) : (
                             <span className="ws-muted">—</span>
