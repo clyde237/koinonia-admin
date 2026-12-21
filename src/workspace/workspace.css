@@ -3427,6 +3427,36 @@
 }
 .ws-library-toolbar { flex-wrap: wrap; }
 .ws-library-toolbar .ws-search { min-width: min(220px, 100%); }
+.ws-library-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1.5px dashed var(--ws-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ws-panel, #ffffff) 70%, transparent);
+  color: var(--ws-muted);
+  font-size: 0.9rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.ws-library-dropzone:hover,
+.ws-library-dropzone:focus-visible {
+  border-color: var(--ws-green);
+  color: var(--ws-green);
+  outline: none;
+}
+.ws-library-browser.is-dragging .ws-library-dropzone,
+.ws-library-dropzone.is-active {
+  border-color: var(--ws-green);
+  border-style: solid;
+  background: color-mix(in srgb, var(--ws-green) 10%, transparent);
+  color: var(--ws-green);
+  font-weight: 600;
+}
 .ws-library-browser .ws-media-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
 }
