@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   ChevronRight,
   FileText,
@@ -111,6 +111,8 @@ export function MediaLibraryBrowser({
   const [targetParentId, setTargetParentId] = useState<string | null>(null)
   const [folderSaving, setFolderSaving] = useState(false)
   const [folderModalError, setFolderModalError] = useState('')
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false)
+  const dragDepth = useRef(0)
 
   useEffect(() => {
     if (preview) return
@@ -315,6 +317,46 @@ export function MediaLibraryBrowser({
     }
   }
 
+  function hasDraggedFiles(event: DragEvent<HTMLElement>) {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files')
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLElement>) {
+    if (preview || !hasDraggedFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current += 1
+    setIsDraggingFiles(true)
+  }
+
+  function handleDragOver(event: DragEvent<HTMLElement>) {
+    if (preview || !hasDraggedFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'copy'
+    if (!isDraggingFiles) setIsDraggingFiles(true)
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLElement>) {
+    if (preview || !hasDraggedFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) {
+      setIsDraggingFiles(false)
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>) {
+    if (!hasDraggedFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    dragDepth.current = 0
+    setIsDraggingFiles(false)
+    if (preview) return
+    void uploadMultiple(event.dataTransfer?.files ?? null)
+  }
+
   const destinationOptions = useMemo(() => {
     if (folderModal?.mode === 'rename') {
       return flattenFolderTreeOptions(folders, folderModal.folder.id)
@@ -326,7 +368,14 @@ export function MediaLibraryBrowser({
     visibleItems.length > 0 && visibleItems.every((item) => validSelectedKeys.has(item.key))
 
   return (
-    <div className="ws-library-browser" aria-busy={loading}>
+    <div
+      className={`ws-library-browser${isDraggingFiles ? ' is-dragging' : ''}`}
+      aria-busy={loading}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="ws-folder-header">
         <nav className="ws-folder-breadcrumb" aria-label="Arborescence des dossiers">
           <ol>
@@ -422,6 +471,33 @@ export function MediaLibraryBrowser({
               : 'Importer depuis la machine'}
         </Button>
       </div>
+
+      {!preview && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Zone de glisser-déposer pour importer des fichiers"
+          className={`ws-library-dropzone${isDraggingFiles ? ' is-active' : ''}`}
+          onClick={() => input.current?.click()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              input.current?.click()
+            }
+          }}
+        >
+          <Upload size={18} aria-hidden="true" />
+          <span>
+            {isDraggingFiles
+              ? activeFolderId
+                ? 'Relâchez pour importer dans ce dossier'
+                : 'Relâchez pour importer dans la médiathèque'
+              : activeFolderId
+                ? 'Glissez-déposez vos fichiers ici pour les importer dans ce dossier, ou cliquez pour parcourir'
+                : 'Glissez-déposez vos fichiers ici pour les importer, ou cliquez pour parcourir'}
+          </span>
+        </div>
+      )}
 
       {canManageFolders && validSelectedKeys.size > 0 && (
         <div className="ws-media-selection-bar" role="region" aria-label="Actions sur la sélection">
