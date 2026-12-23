@@ -46,7 +46,7 @@ export const navigation = [
         icon: Radio,
         share: true,
       },
-      { label: 'Bible & verset du jour', to: '/bible', icon: BookOpen, admin: true },
+      { label: 'Bibliothèque', to: '/bibliotheque', icon: BookOpen, admin: true },
     ],
   },
   {
