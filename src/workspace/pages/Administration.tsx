@@ -204,7 +204,7 @@ export function Settings() {
                 <div className="ws-service-row">
                   <span>
                     <BookOpen size={20} />
-                    Catalogue Breakfast & Bible
+                    Catalogue Breakfast & Bibliothèque
                   </span>
                   <Badge status="Consultation" />
                 </div>

@@ -40,7 +40,7 @@ import {
 import { Facebook, Notifications } from './pages/Communications'
 import { Events } from './pages/Events'
 import { SuggestionDetail, Suggestions } from './pages/Suggestions'
-import { Bible, MediaLibrary } from './pages/Library'
+import { LibraryBooks, MediaLibrary } from './pages/Library'
 import {
   Activity,
   Help,
@@ -413,7 +413,8 @@ function Shell({
             />
             <Route path="/programmation" element={allowedBreakfast(<Planning />)} />
             <Route path="/mediatheque" element={allowedBreakfast(<MediaLibrary />)} />
-            <Route path="/bible" element={allowed(<Bible />)} />
+            <Route path="/bibliotheque" element={allowed(<LibraryBooks />)} />
+            <Route path="/bible" element={<Navigate to={to('/bibliotheque')} replace />} />
             <Route path="/diffusion" element={canShare ? <Facebook /> : allowed(<Facebook />)} />
             <Route path="/membres" element={allowed(<Members />)} />
             <Route path="/communautes" element={allowedCommunity(<Communities />)} />
