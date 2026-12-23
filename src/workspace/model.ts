@@ -35,6 +35,7 @@ export type Breakfast = {
   prayer?: string
   scriptureText?: string
   dailyVerseRef?: string
+  dailyVerseRefEn?: string
   hasVideo?: boolean
   hasAudio?: boolean
   hasPdf?: boolean

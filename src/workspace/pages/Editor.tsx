@@ -106,6 +106,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           reference: '',
           scriptureText: '',
           dailyVerseRef: '',
+          dailyVerseRefEn: '',
           date: initialDate,
           time: DEFAULT_BREAKFAST_TIME,
           status: 'Brouillon',
@@ -286,6 +287,7 @@ function EditorForm({ original }: { original?: Breakfast }) {
           scriptureRef: draft.reference,
           scriptureText: draft.scriptureText,
           dailyVerseRef: draft.dailyVerseRef,
+          dailyVerseRefEn: draft.dailyVerseRefEn,
           tags,
           format: formatToApi(draft.format),
           status: statusToApi(targetStatus),
@@ -461,7 +463,10 @@ function EditorForm({ original }: { original?: Breakfast }) {
             <p className="ws-reading-intro">{draft.summary}</p>
             <blockquote>{draft.reference || 'Référence biblique'}</blockquote>
             {draft.dailyVerseRef && (
-              <p><strong>Verset du jour :</strong> {draft.dailyVerseRef}</p>
+              <p><strong>Verset du jour (FR) :</strong> {draft.dailyVerseRef}</p>
+            )}
+            {draft.dailyVerseRefEn && (
+              <p><strong>Verset du jour (EN · NKJV) :</strong> {draft.dailyVerseRefEn}</p>
             )}
             {draft.scriptureText && <p><em>{draft.scriptureText}</em></p>}
             {(draft.text || 'Votre texte prendra place ici.')
@@ -539,18 +544,32 @@ function EditorForm({ original }: { original?: Breakfast }) {
                     />
                   </label>
                 </div>
-                <label>
-                  Verset du jour
-                  <input
-                    value={draft.dailyVerseRef ?? ''}
-                    maxLength={120}
-                    onChange={(e) => patch({ dailyVerseRef: e.target.value })}
-                    placeholder="Ex. 2 Cor 5:17"
-                  />
-                  <small className="ws-field-hint">
-                    Référence du verset principal affiché sur l’accueil de l’application (ex. 2 Cor 5:17), distincte de la référence du passage complet ci-dessus.
-                  </small>
-                </label>
+                <div className="ws-form-row">
+                  <label>
+                    Verset du jour (français, LSG 1910)
+                    <input
+                      value={draft.dailyVerseRef ?? ''}
+                      maxLength={120}
+                      onChange={(e) => patch({ dailyVerseRef: e.target.value })}
+                      placeholder="Ex. 2 Cor 5:17"
+                    />
+                    <small className="ws-field-hint">
+                      Référence affichée en français sur l’accueil (distincte de la référence du passage ci-dessus).
+                    </small>
+                  </label>
+                  <label>
+                    Verset du jour (anglais, NKJV)
+                    <input
+                      value={draft.dailyVerseRefEn ?? ''}
+                      maxLength={120}
+                      onChange={(e) => patch({ dailyVerseRefEn: e.target.value })}
+                      placeholder="Ex. 2 Cor 5:17"
+                    />
+                    <small className="ws-field-hint">
+                      Référence résolue dans la Bible anglaise NKJV lorsque l’application est en anglais.
+                    </small>
+                  </label>
+                </div>
                 <label>
                   Texte de la méditation
                   <textarea
